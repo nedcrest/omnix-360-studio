@@ -225,11 +225,20 @@ impl Sound {
             self.audio = None;
             return Ok(());
         }
+        // Pressed at its end: from the start again (only the press does;
+        // a seek near the end plays from there).
         if self.held >= self.duration() - 0.05 {
             self.held = 0.0;
         }
-        let audio = super::audio::Audio::start(&self.path, self.held, 1.0, None).map_err(|e| format!("{e:#}"))?;
-        self.audio = Some((audio, self.held));
+        self.resume()
+    }
+
+    /// Plays from where it stands (a drag let go, playing on).
+    pub fn resume(&mut self) -> Result<(), String> {
+        if self.audio.is_none() {
+            let audio = super::audio::Audio::start(&self.path, self.held, 1.0, None).map_err(|e| format!("{e:#}"))?;
+            self.audio = Some((audio, self.held));
+        }
         Ok(())
     }
 
@@ -237,7 +246,7 @@ impl Sound {
     pub fn seek(&mut self, t: f64) -> Result<(), String> {
         let playing = self.audio.take().is_some();
         self.held = t.clamp(0.0, self.duration());
-        if playing { self.toggle() } else { Ok(()) }
+        if playing { self.resume() } else { Ok(()) }
     }
 
     /// Call every screen frame while playing: stops at the end.

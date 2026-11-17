@@ -13,7 +13,7 @@ use crate::model::ops::{End, Op};
 /// first that fits: its clip, length, stabilisation when that isn't horizon
 /// (the usual), and note.
 pub(super) fn cut_labels(c: &Cut, default: Mode) -> Vec<String> {
-    let mut label = format!("{} · {:.1} s", clip_name(&c.input), c.edit_len());
+    let mut label = format!("{}{} · {:.1} s", if c.inserted_stinger { "Stinger · " } else { "" }, clip_name(&c.input), c.edit_len());
     // At speed, how fast: the length above is the edit's.
     if let Some(speed) = c.speed.short() {
         label += &format!(" · {speed}");

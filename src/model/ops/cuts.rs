@@ -72,6 +72,11 @@ pub enum CutOp {
     /// How its crossfade looks (`transition::Look`); none: a dissolve.
     /// The first cut has no join before it.
     Transition { cut: Id, look: Option<crate::transition::Look> },
+    /// A stinger put in between two cuts (gap 25d): a cut of its file's
+    /// span at the join nearest edit time `at`, its sound at the stinger's
+    /// level; the edit grows by it. The cut point and the blend don't
+    /// apply: it is the picture.
+    InsertStinger { at: f64, stinger: crate::stinger::Stinger },
     /// A stinger over the join before it (gap 25d), none to take it off:
     /// on a plain join (no overlap or look there), fitting between the
     /// two cuts (`stinger::fits`).
@@ -169,6 +174,7 @@ pub(super) fn apply(p: &mut Project, op: &CutOp) -> Result<Outcome, OpError> {
         }
         &CutOp::Transition { cut, look } => transition(p, cut, look),
         CutOp::Stinger { cut, stinger } => set_stinger(p, *cut, stinger.as_ref()),
+        CutOp::InsertStinger { at, stinger } => insert_stinger(p, *at, stinger),
         CutOp::TransitionKnob { cut, key, value } => {
             let i = find(p, *cut)?;
             let look = p.cuts[i].transition.ok_or_else(|| OpError::Invalid(format!("cut #{cut}'s join has no look to set")))?;
@@ -450,6 +456,16 @@ fn transition(p: &mut Project, cut: Id, look: Option<crate::transition::Look>) -
     }
     p.cuts[i].transition = look;
     said(format!("cut #{cut}: transition {}", look.map_or("dissolve", |l| l.name())))
+}
+
+/// `InsertStinger`: the stinger as a cut of its own at the join nearest
+/// `at`.
+fn insert_stinger(p: &mut Project, at: f64, s: &crate::stinger::Stinger) -> Result<Outcome, OpError> {
+    s.check().map_err(OpError::Invalid)?;
+    let made = add(p, &s.file, &s.start, &s.end, &Place::Join(at), &None, &None)?;
+    let i = p.cut_index(made.made.expect("add makes a cut")).expect("just made");
+    (p.cuts[i].inserted_stinger, p.cuts[i].gain) = (true, s.level);
+    Ok(Outcome { summary: format!("{}: a stinger, sound {:+.1} dB", made.summary, s.level), ..made })
 }
 
 /// `Stinger`: a stinger over the join before cut `cut`, or none.
@@ -1030,6 +1046,12 @@ mod tests {
         e.apply(&Op::Cut(CutOp::Crossfade { cut: b, seconds: 0.0 })).unwrap();
         // Longer than a cut beside it: refused.
         assert!(e.apply(&put(Some(Stinger { end: 16.0, ..leak.clone() }))).is_err());
+        // Put in between them instead: a cut of its own, the edit 2 s longer.
+        let before = e.duration();
+        let made = e.apply(&Op::Cut(CutOp::InsertStinger { at: 3.9, stinger: leak.clone() })).unwrap().made.unwrap();
+        let c = &e.cuts[1];
+        assert_eq!((c.id, c.inserted_stinger, c.gain, c.start, c.end), (made, true, -6.0, 10.0, 12.0));
+        assert!((e.duration() - before - 2.0).abs() < 1e-9);
         check(&e).unwrap();
     }
 

@@ -242,6 +242,9 @@ fn text_line(t: &crate::text::Text) -> String {
 /// found when the clip opens).
 fn cut_lines(c: &crate::project::Cut) -> Vec<String> {
     let mut lines = Vec::new();
+    if c.inserted_stinger {
+        lines.push("a stinger, put in between the cuts".to_owned());
+    }
     for k in c.keyframes.iter() {
         let v = &k.view;
         let ease = serde_json::to_string(&k.ease).unwrap_or_default();

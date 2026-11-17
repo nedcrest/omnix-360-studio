@@ -717,6 +717,10 @@ pub struct Cut {
     /// the rest play at their defaults. Cleared when the look changes.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub transition_params: std::collections::BTreeMap<String, f32>,
+    /// It is itself a stinger, put in between two cuts (gap 25d): the edit
+    /// grew by it. Shown and said as one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub inserted_stinger: bool,
     /// A stinger over the join before it (gap 25d), instead of an overlap
     /// or a look there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -854,6 +858,7 @@ impl Cut {
             edge_in: None,
             edge_out: None,
             stinger: None,
+            inserted_stinger: false,
             style: None,
             automation: Vec::new(),
             tracks: Vec::new(),

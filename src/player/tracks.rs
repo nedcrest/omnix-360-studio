@@ -152,6 +152,19 @@ impl App {
                     self.reload_cut_sound();
                 }
             }
+            Message::LiftCut(i) => {
+                let at = self.position();
+                let lane = self.adding_lane(crate::overlay::Track::Overlay);
+                if let Some(cut) = self.edit.cuts.get(i).map(|c| c.id)
+                    && let Some(made) = self.op(Op::Item(crate::model::ops::items::ItemOp::LiftCut { cut, lane }))
+                {
+                    self.after_edit(at);
+                    self.folds.overlay = false;
+                    if let Some(id) = made.made {
+                        self.selection = Selection::Item(id);
+                    }
+                }
+            }
             Message::JoinPieces(i) => {
                 let at = self.position();
                 if let Some(cut) = self.edit.cuts.get(i).map(|c| c.id)

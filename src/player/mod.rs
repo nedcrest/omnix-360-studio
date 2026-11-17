@@ -362,6 +362,8 @@ enum Message {
     TrimToEnd(Vec<crate::project::Id>),
     /// Cut `i`'s pieces joined back into one («This was one clip»).
     JoinPieces(usize),
+    /// Cut `i` lifted off the picture onto the overlay lane (gap 4).
+    LiftCut(usize),
     /// An automation lane on its value's whole range (true) or fitted to
     /// its points (gap 108).
     LaneScale(automation_ui::Param, bool),
@@ -1422,7 +1424,7 @@ impl App {
             m @ (Message::LookDone | Message::Aim(_) | Message::Framing { .. } | Message::KeyMove { .. } | Message::KeyAdd | Message::KeyDelete | Message::KeyEase { .. } | Message::KeyFollow { .. } | Message::Stab { .. } | Message::Projection { .. } | Message::KeyJump { .. } | Message::Look { .. } | Message::Zoom { .. } | Message::Fov { .. } | Message::AngleInput { .. } | Message::AngleDone | Message::AngleScrubStart { .. } | Message::AngleScrubDone | Message::AngleScrub { .. } | Message::AngleNudge { .. } | Message::AngleArrow { .. } | Message::Source { .. } | Message::RollingShutter { .. } | Message::FullOnPause { .. } | Message::ResetView) => self.on_framing(m),
             m @ (Message::AddOverlay | Message::OverlayPicked { .. } | Message::OverlaySelect { .. } | Message::OverlayMove { .. } | Message::OverlayToLane(..) | Message::OverlayTrim { .. } | Message::OverlaySlip(..) | Message::OverlayVideoLoaded(_) | Message::OverlayJump { .. } | Message::OverlayKeyMove { .. } | Message::OverlayPicture { .. } | Message::AddText | Message::AddBars | Message::LaneAdd(_) | Message::LaneRemove(..) | Message::LaneActive(..) | Message::LaneRename(..) | Message::LaneName(..) | Message::LaneHide(..) | Message::LaneSync(..)) => self.on_overlay_ui(m),
             m @ (Message::CutVoice(..) | Message::CutVoiceMeasured(..) | Message::CutSpeech(..) | Message::SheetVoices(_) | Message::SheetVoicesMeasured(_)) => self.on_cut_voice(m),
-            m @ (Message::TrimToEnd(_) | Message::JoinPieces(_) | Message::CutSpeed(..) | Message::CutTape(..) | Message::LaneScale(..)) => {
+            m @ (Message::TrimToEnd(_) | Message::JoinPieces(_) | Message::LiftCut(_) | Message::CutSpeed(..) | Message::CutTape(..) | Message::LaneScale(..)) => {
                 self.on_mending(m);
                 Task::none()
             }

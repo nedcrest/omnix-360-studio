@@ -34,6 +34,16 @@ pub enum ItemOp {
         #[serde(default)]
         lane: usize,
     },
+    /// Cut `cut` lifted off the picture onto lane `lane` of the overlay
+    /// track (gap 4): the edit closes up behind it, and the same span of
+    /// its clip lies, muted, where it started. Its looks (grade, frame,
+    /// LUT) stay behind; a 360 cut, one at another speed or the last isn't
+    /// lifted.
+    LiftCut {
+        cut: Id,
+        #[serde(default)]
+        lane: usize,
+    },
     /// What of a video item shows: its own time from `start`, as long as it
     /// was, staying where it is on the edit; within its file's `most`
     /// seconds.
@@ -143,6 +153,7 @@ pub(super) fn apply(p: &mut Project, op: &ItemOp) -> Result<Outcome, OpError> {
         ItemOp::AddPictures { inputs, at, len, lane } => add_pictures(p, inputs, *at, *len, *lane),
         ItemOp::AddVideo { input, at, start, end, lane } => add_video(p, input, *at, (*start, *end), *lane),
         &ItemOp::Slip { item, start, most } => slip_item(p, item, start, most),
+        &ItemOp::LiftCut { cut, lane } => lift_cut(p, cut, lane),
         ItemOp::AddText { text, at, len, lane } => {
             positive(*len)?;
             reachable(p, Track::Text, *lane)?;
@@ -278,16 +289,42 @@ fn apply_lane(p: &mut Project, op: &ItemOp) -> Result<Outcome, OpError> {
     }
 }
 
-/// `AddVideo`: a video's span over the picture, where it fits nearest.
-fn add_video(p: &mut Project, input: &std::path::Path, at: f64, (start, end): (f64, f64), lane: usize) -> Result<Outcome, OpError> {
+/// Whether `input` can lie over the picture: an ordinary video. A 360
+/// clip's tracks are lenses, not a picture: framing one there is for later.
+fn overlay_video(input: &std::path::Path) -> Result<(), OpError> {
     if !dailix_sheet::footage::is_video(input) {
         return Err(OpError::Invalid(format!("{} isn't a video", input.display())));
     }
-    // A 360 clip's tracks are lenses, not a picture: framing one over the
-    // picture is for later.
     if input.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_lowercase().as_str(), "osv" | "insv")) {
         return Err(OpError::Invalid(format!("{} is a 360 clip: only an ordinary video lies over the picture", input.display())));
     }
+    Ok(())
+}
+
+/// `LiftCut`: the cut off the picture, its span onto the overlay lane
+/// where it started.
+fn lift_cut(p: &mut Project, cut: Id, lane: usize) -> Result<Outcome, OpError> {
+    let i = p.cut_index(cut).ok_or_else(|| OpError::NotFound(format!("cut #{cut}")))?;
+    let c = &p.cuts[i];
+    overlay_video(&c.input)?;
+    if !c.speed.is_normal() {
+        return Err(OpError::Invalid(format!("cut #{cut} plays at another speed: set it back to normal to lift it")));
+    }
+    // The edit closes up behind it: the last cut would lie past the end,
+    // over nothing.
+    if i + 1 == p.cuts.len() {
+        return Err(OpError::Invalid(format!("cut #{cut} is the edit's last: there'd be no picture under it")));
+    }
+    reachable(p, Track::Overlay, lane)?;
+    let (input, span, at) = (c.input.clone(), (c.start, c.end), crate::project::offsets(&p.cuts)[i].max(0.0));
+    p.remove(i);
+    let added = add_video(p, &input, at, span, lane)?;
+    Ok(Outcome { summary: format!("cut #{cut} lifted onto the overlay lane: {}", added.summary), made: added.made })
+}
+
+/// `AddVideo`: a video's span over the picture, where it fits nearest.
+fn add_video(p: &mut Project, input: &std::path::Path, at: f64, (start, end): (f64, f64), lane: usize) -> Result<Outcome, OpError> {
+    overlay_video(input)?;
     if !(start.is_finite() && start >= 0.0) {
         return Err(OpError::OutOfRange { what: "a video's start", value: start, least: 0.0, most: f64::INFINITY });
     }
@@ -441,6 +478,30 @@ mod tests {
         // Only a video slips.
         let pic = e.apply(&Op::Item(ItemOp::AddPictures { inputs: vec!["photo.jpg".into()], at: 20.0, len: 2.0, lane: 0 })).unwrap().made.unwrap();
         assert!(e.apply(&Op::Item(ItemOp::Slip { item: pic, start: 1.0, most: 20.0 })).is_err());
+    }
+
+    #[test]
+    fn a_lifted_cut_leaves_the_picture_and_lies_over_where_it_started() {
+        use crate::model::ops::cuts::{CutOp, Place};
+        let mut e = Edit::default();
+        let add = |input: &str, start, end| Op::Cut(CutOp::Add { input: input.into(), start, end, place: Place::End, stabilize: None, lut: None });
+        let road = e.apply(&add("road.MP4", 0.0, 6.0)).unwrap().made.unwrap();
+        let shore = e.apply(&add("shore.MP4", 2.0, 5.0)).unwrap().made.unwrap();
+        e.apply(&add("hills.MP4", 0.0, 4.0)).unwrap();
+        e.apply(&Op::Item(ItemOp::LiftCut { cut: shore, lane: 0 })).unwrap();
+        // The edit closes up; the shore's span lies at 6 s, over the hills.
+        assert_eq!(e.cuts.iter().map(|c| c.input.to_str().unwrap()).collect::<Vec<_>>(), ["road.MP4", "hills.MP4"]);
+        let it = &e.overlays[0].items[0];
+        assert_eq!((it.input.to_str().unwrap(), it.at, it.start, it.end), ("shore.MP4", 6.0, 2.0, 5.0));
+        // Not a 360 cut, nor the only one left.
+        let ride = e.apply(&add("ride.OSV", 0.0, 3.0)).unwrap().made.unwrap();
+        assert!(e.apply(&Op::Item(ItemOp::LiftCut { cut: ride, lane: 0 })).is_err());
+        e.apply(&Op::Cut(CutOp::Delete { cut: ride })).unwrap();
+        let hills = e.cuts[1].id;
+        assert!(e.apply(&Op::Item(ItemOp::LiftCut { cut: hills, lane: 0 })).is_err(), "the last cut: past the end");
+        e.apply(&Op::Cut(CutOp::Delete { cut: hills })).unwrap();
+        assert!(e.apply(&Op::Item(ItemOp::LiftCut { cut: road, lane: 0 })).is_err(), "the only cut");
+        assert_eq!(e.cuts.len(), 1);
     }
 
     #[test]

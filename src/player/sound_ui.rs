@@ -426,8 +426,8 @@ impl App {
 }
 
 impl App {
-    /// Cut `i`'s picture menu: its pieces joined back, Info, its speed
-    /// (gap 31) and its pitch at speed.
+    /// Cut `i`'s picture menu: its pieces joined back, Info, lifting it
+    /// onto the overlay lane, its speed (gap 31) and its pitch at speed.
     fn cut_menu<'a>(&'a self, i: usize, items: &mut Vec<Element<'a, Message>>, rows: &mut (usize, usize, usize)) {
         let Some(c) = self.edit.cuts.get(i) else { return };
         let item = |label: String, msg: Message| -> Element<'a, Message> { button(text(label).size(13)).style(button::text).width(Length::Fill).padding([5, 10]).on_press(msg).into() };
@@ -436,6 +436,11 @@ impl App {
             first.push(item(format!("Join the pieces back ({})", self.edit.pieces(i).len()), Message::JoinPieces(i)));
         }
         first.push(item("Info".into(), Message::Info(super::info::Of::Cut(i))));
+        // Over the picture instead (gap 4): an ordinary video, not the last
+        // (the op says why).
+        if i + 1 < self.edit.cuts.len() && self.library.iter().any(|m| m.input == c.input && m.flat.is_some()) {
+            first.push(item("Lift onto the overlay lane".into(), Message::LiftCut(i)));
+        }
         push_group(items, rows, "", first, 0);
         let steps = row(speed_steps(c).into_iter().map(|(label, rate, on)| {
             let b = button(text(label).size(13)).padding([4, 0]).width(Length::Fill).style(if on { button::primary } else { button::text });

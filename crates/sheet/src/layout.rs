@@ -68,6 +68,12 @@ pub const EXPORT: &str = "export";
 /// to note where a file came from and on what terms.
 const LICENSED: [(&str, &str); 4] = [(MUSIC, "Music"), (EXTERNAL, "Outside video"), (SFX, "Sound effects"), (PICTURES, "Pictures")];
 
+/// A new LICENSES.md's start, for the files of `what` (a trip's folders,
+/// the shared stingers' folder).
+pub fn licences_header(what: &str) -> String {
+    format!("# {what}\n\nA line per file: where it came from, its licence, whether it needs credit.\n\n| file | source | licence | credit |\n|------|--------|---------|--------|\n")
+}
+
 /// Where the parts of the project folder `root` are.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Layout {
@@ -157,7 +163,7 @@ impl Layout {
         for (dir, what) in LICENSED {
             let f = self.root.join(dir).join(LICENSES);
             if !f.exists() {
-                std::fs::write(&f, format!("# {what}\n\nA line per file: where it came from, its licence, whether it needs credit.\n\n| file | source | licence | credit |\n|------|--------|---------|--------|\n"))?;
+                std::fs::write(&f, licences_header(what))?;
                 made.push(f);
             }
         }

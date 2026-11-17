@@ -41,7 +41,7 @@ Outside material into a trip by link (Omnix gap 100): video, music or a sound ef
 |---|---|
 | `<TRIP>` |  |
 | `<URL>` |  |
-| `--kind <KIND>` | (default: video) (one of: video, music, sfx, picture) |
+| `--kind <KIND>` | (default: video) (one of: video, music, sfx, picture, stinger-pack) |
 | `--from <FROM>` | Only from here (`0:12`, `1:02:03`, seconds) |
 | `--to <TO>` | Only to here |
 | `--name <NAME>` | The file's name (default: the source's title) |
@@ -54,7 +54,7 @@ Files taken into a trip as outside material: each into its folder by its ending 
 |---|---|
 | `<TRIP>` |  |
 | `<FILES>` |  |
-| `--kind <KIND>` | (one of: video, music, sfx, picture) |
+| `--kind <KIND>` | (one of: video, music, sfx, picture, stinger-pack) |
 
 ## `dailix tmp`
 

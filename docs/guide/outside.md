@@ -11,8 +11,12 @@ Video, music and sound effects are read with **yt-dlp**, a program of
 its own (the [install page](install.md) says how to get it). Pictures
 by link need nothing more.
 
-1. Open the trip's page and find **Outside material**.
-2. Paste the link into the field.
+1. On the trip's page, select **Outside material**. Its own view
+   opens; **‹** goes back to the trip.
+
+![The trip page's Outside material card: what can come in, 4 files in the trip, 2 licences to check.](img/dailix-outside-card.png)
+
+2. Paste the link into the field under **By link**.
 3. Choose what it is: **Video**, **Music**, **Sound effect** or
    **Picture**.
 4. To take only a stretch of it, type **from** and **to**: `0:12`,
@@ -20,7 +24,7 @@ by link need nothing more.
    otherwise the source's title is used.
 5. Select **Fetch**.
 
-![The trip page's Outside material: a count for each kind, one picture's licence to check, and the link, kind, from, to and name fields with Fetch.](img/dailix-outside.png)
+![The Outside material view: the link with its kind, from, to, name and Fetch; the place to drop files; a column for each kind, each file with its licence and author or «licence to check».](img/dailix-outside.png)
 
 The top bar says how far it is. When it's done, a line under the bar
 names the new file.
@@ -33,7 +37,8 @@ become PNG.
 
 ## By dropping files
 
-Drag files from the file manager onto the trip's page. Each goes into
+Drag files from the file manager onto **Or drop files here** in the
+Outside material view. Each goes into
 its folder by its kind: a video, a picture (as PNG), or a sound. A sound
 up to 30 seconds long is a sound effect; a longer one is music.
 
@@ -47,8 +52,10 @@ where it came from and when, its licence and whom to credit. When the
 source says its licence and author (YouTube and Wikimedia Commons often
 do), they are filled in. Otherwise they read **⚠ to check**.
 
-The trip's page counts those lines: **Picture · 1 · ⚠ 1 to check**.
-Select the kind to open its folder, and fill the line in by hand.
+The view lists each kind's files with their licence and author, or
+**⚠ licence to check**; a file with no line at all counts as one to
+check too. The card on the trip's page says how many are left. Select a
+kind's heading to open its folder, and fill the line in by hand.
 
 A dropped file's line names only the file, never where it was on your
 computer.

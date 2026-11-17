@@ -1725,12 +1725,13 @@ author put in the line (`--print after_move`), «⚠ to check» where the
 source is silent; a picture by link read by ffmpeg into PNG; files
 dropped on a trip's page by their ending (a sound ≤30 s an effect),
 pictures as PNG, never over a file; a dropped file's line names only
-its file. The trip's page: a section counting each folder and its
-lines to check, the link form, the bar's «fetching N%». `dailix fetch`
+its file. The trip's page: a card «Outside material» (what comes in, the
+count, licences to check) opening a view of its own (the user,
+2026-11-17): the link form, a drop place, each kind's files with their
+licence lines; the bar's «fetching N%». `dailix fetch`
 and `dailix take`. The folder names live once in `dailix_sheet::layout`.
 Not yet: cookies for age-gated videos (grab.py had them; left out as
-the user's own session), a list of each folder's files with their
-licences in the window. Guide: `docs/guide/outside.md`.
+the user's own session). Guide: `docs/guide/outside.md`.
 
 ## Format rule for all of these
 

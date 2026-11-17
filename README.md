@@ -32,7 +32,7 @@ First what Omnix added since the fork, then what it took over from rOsmo360 0.7.
 - **Speed**: a cut slowed down or sped up from ¼× to 4×, its sound with it, keeping its pitch or like tape; or a **speed curve** in a window of its own, easing from one speed to another, over one cut or several side by side ([how](docs/guide/speed.md)).
 - **Cuts on the beat**: a song's beats found and snapped to.
 - **Markers**, a blank stretch, inserting between cuts, a stretch played from the ruler, the playhead moved by keys in sensible steps.
-- **Transitions**: a transitions lane and templates, edge looks (fade, blur, zoom, glitch, flash), each look's own settings.
+- **Transitions**: a transitions lane and templates, edge looks (fade, blur, zoom, glitch, flash), each look's own settings; stingers (a clip with its own sound over a join, its cut point under it, screened, black-cleared or by its alpha), cut from a pack and saved with their licence; a white-noise look of our own, TV snow and its hiss.
 - **Automation lanes**: effects, view, frame and overlay values as curves with keys, each clip on its own scale.
 - **Framing an ordinary video**: a base frame and Frame lanes with keys and curves.
 - **Sound lanes**: music, two for effects, voice; each clip with its own volume line, fades and level; waveforms drawn as heard.

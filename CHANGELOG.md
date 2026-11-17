@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Stingers** (gap 25d): a short clip with its own sound over a join,
+  the edit switching under its cut point; blended by screen, black
+  clear or its alpha; or put in between two clips. The Transitions
+  panel's Stingers tab cuts one from a pack in the bin's player and
+  sets it; templates keep it with its licence; `omnix stinger save`,
+  ops `stinger` and `insert_stinger`. Dailix fetches packs into a
+  shared folder and opens them here (`omnix play --stinger`).
+- **White noise**, a transition of our own: TV snow over the switch,
+  and its hiss.
+- Layers: what lies over the picture is worked out once for the
+  player and the export (overlays, stingers), each with its blend.
+
 - **Video on the overlay lane** (gap 4): an ordinary video lies over the
   picture, muted, as a cutaway (B-roll) or, sized down, a picture in the
   picture. **Q** in the bin's player lays its picked segment at the

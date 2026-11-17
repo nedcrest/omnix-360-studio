@@ -502,10 +502,12 @@ Steps:
   player's I/O, put on or put in; saved with Templates, its licence
   inside); step 6: Dailix's «Stinger pack» kind into `<config>/
   stingers` and «→ Cut in Omnix» (`omnix play --stinger`). Next the
-  white-noise transition (7) and the docs (8); then (9, user,
-  2026-11-17) the user tests the whole of it by hand, from fetching a
-  pack in Dailix to an exported film with stingers — a checklist with
-  the docs.
+  white-noise transition (7: TV snow by `transition::snow`, its hiss a
+  derived track from a noise file made once into the cache) and the
+  docs (8: `docs/guide/stingers.md`) are done. (9, user, 2026-11-17)
+  the user tests the whole of it by hand, from fetching a pack in
+  Dailix to an exported film with stingers: the checklist in
+  `.analysis/STINGERS-CHECK.md`.
 
   **Before step 2, shared contracts — made (user, 2026-11-17: «so a
   refactor stays cheaper than when a whole system has grown on it»;

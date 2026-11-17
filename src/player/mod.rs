@@ -123,9 +123,11 @@ pub fn run(inputs: Vec<PathBuf>, launch: Launch) -> Result<()> {
                     app.open_next()
                 }
             };
+            // A stinger pack to cut (Dailix's «→ Cut in Omnix»).
+            let stinger = launch.stinger.clone().map_or_else(Task::none, |f| app.update(Message::Stinger(stinger_panel::StingerMsg::Open(f))));
             // The window's real width, before any resize says it.
             let width = window::latest().and_then(window::size).map(|s| Message::WindowWidth(s.width));
-            (app, Task::batch([task, cards, width]))
+            (app, Task::batch([task, cards, stinger, width]))
         },
         App::update,
         App::view,

@@ -254,6 +254,7 @@ Play clips in a window with free look, stabilisation and rolling-shutter correct
 | `--stabilize <STABILIZE>` | Stabilisation mode [default: the last one used, at first horizon] (one of: off, horizon, level, lock) |
 | `--imu-axes <IMU_AXES>` | (default: x180) (one of: identity, x180, y180, z180) |
 | `--world-z-down` |  |
+| `--stinger <STINGER>` | A video to cut stingers from (gap 25d; Dailix's «→ Cut in Omnix»): opened in the bin's player, the Transitions panel on its Stingers tab |
 
 ## `omnix seam`
 

@@ -19,6 +19,9 @@ pub enum StingerMsg {
     Choose,
     /// A video chosen: into the bin's player.
     Chosen(Option<PathBuf>),
+    /// Opened to cut stingers from (`omnix play --stinger`): the panel on
+    /// this tab, the video in the bin's player.
+    Open(PathBuf),
     /// The bin player's span on the join picked, or put in at it.
     PutOn,
     Insert,
@@ -54,11 +57,15 @@ impl App {
                     |p| Message::Stinger(StingerMsg::Chosen(p)),
                 );
             }
+            StingerMsg::Open(path) => {
+                self.side = Some(super::Side::Transitions);
+                self.transitions_tab = super::transitions_panel::Kind::Stingers;
+                return self.on_stinger(StingerMsg::Chosen(Some(path)));
+            }
+            // As a click on its tile: shown at the bin's side, in its player.
             StingerMsg::Chosen(Some(path)) => {
-                if !self.bin.view {
-                    let _ = self.update(Message::BinView(super::bin_view::BinMsg::Toggle));
-                }
-                return self.source_open(path);
+                let open = if self.bin.view { Task::none() } else { self.update(Message::BinView(super::bin_view::BinMsg::Toggle)) };
+                return Task::batch([open, self.update(Message::BinView(super::bin_view::BinMsg::Show(path, super::bin::Kind::Clip)))]);
             }
             StingerMsg::PutOn | StingerMsg::Insert => self.stinger_from_source(matches!(msg, StingerMsg::Insert)),
             StingerMsg::TakeOff => {

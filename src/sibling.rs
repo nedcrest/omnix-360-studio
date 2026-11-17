@@ -66,6 +66,14 @@ pub fn open_in_omnix(edit: &Path) -> Result<(), String> {
     start(OMNIX, &["play".as_ref(), edit.as_os_str()]).map_err(|e| format!("{} not opened: {e}", edit.display()))
 }
 
+/// `pack` opened in Omnix to cut stingers from (gap 25d), with `edit`
+/// to try them on if there is one.
+pub fn cut_stingers_in_omnix(pack: &Path, edit: Option<&Path>) -> Result<(), String> {
+    let mut args: Vec<&std::ffi::OsStr> = vec!["play".as_ref(), "--stinger".as_ref(), pack.as_os_str()];
+    args.extend(edit.map(Path::as_os_str));
+    start(OMNIX, &args).map_err(|e| format!("{} not opened: {e}", pack.display()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

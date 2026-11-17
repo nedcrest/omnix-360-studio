@@ -351,6 +351,11 @@ pub(crate) enum Cmd {
         imu_axes: stab::ImuAxes,
         #[arg(long)]
         world_z_down: bool,
+        /// A video to cut stingers from (gap 25d; Dailix's «→ Cut in
+        /// Omnix»): opened in the bin's player, the Transitions panel on
+        /// its Stingers tab.
+        #[arg(long)]
+        stinger: Option<PathBuf>,
     },
     /// Report how well the seam alignment works over a span: what ghosting
     /// is left (lens disagreement across the blend band) and how much the
@@ -779,8 +784,8 @@ pub(crate) fn run() -> Result<()> {
         Cmd::FromSheet { project, day, empty: true, .. } => println!("{}", crate::from_sheet::write_empty(&project, day.as_deref())?.display()),
         Cmd::FromSheet { project, day, empty: false, .. } => println!("{}", crate::from_sheet::write(&project, day.as_deref())?.display()),
         Cmd::Mixcheck { project, target, every } => crate::mixmeasure::run_cli(&project, target, every)?,
-        Cmd::Play { input, osv_size, hwaccel, stabilize, imu_axes, world_z_down } => {
-            player::run(input, player::Launch { osv_size, hw: hwaccel, stabilize, imu_axes, world_z_down })?;
+        Cmd::Play { input, osv_size, hwaccel, stabilize, imu_axes, world_z_down, stinger } => {
+            player::run(input, player::Launch { osv_size, hw: hwaccel, stabilize, imu_axes, world_z_down, stinger })?;
         }
         Cmd::Seam { input, start, duration, dump } => needs_360(&input, "a seam").and_then(|_| seam_report(&input, start, duration, dump.as_deref()))?,
         Cmd::Stitch { input, time, output, width, opts } => stitch_png(&input, time, &output, width, &opts)?,

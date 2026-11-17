@@ -149,6 +149,8 @@ pub struct Launch {
     pub stabilize: Option<Mode>,
     pub imu_axes: ImuAxes,
     pub world_z_down: bool,
+    /// A video to cut stingers from, opened at start (gap 25d).
+    pub stinger: Option<PathBuf>,
 }
 
 /// Settings for loading and playing clips; the GUI updates them so the

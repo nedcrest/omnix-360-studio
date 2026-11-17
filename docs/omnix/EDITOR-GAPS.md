@@ -460,14 +460,37 @@ Steps:
   transition of our own: noise on the picture and hiss in the sound,
   generated, no file needed.
   **Decided (user, 2026-11-17), a milestone of its own, «Стінгери»,
-  after «Додаткові матеріали»:** packs are fetched or dropped in Dailix
-  as a fifth kind, «Stinger pack», into one shared library (beside the
-  LUTs and templates, not a trip), each with its licence line; beside a
-  pack «→ Cut in Omnix» opens Omnix's stinger window: its player with
-  I/O, each piece named, its mode (inserted or over the join), its
-  blend and its sound, tried on a real join, «Save as transition» with
-  the licence inside the template. Cutting is Omnix's alone (its GPU
-  blend and sound; no second player with I/O in Dailix).
+  after «Додаткові матеріали»:**
+  - *Over the join* a stinger is a transition of the join, not an
+    overlay item: it belongs to the join (moves with it, shows on the
+    Transitions lane, saves and goes on as a template), with a cut point
+    (the moment it covers the frame, when the edit switches under it,
+    as OBS's and Premiere's stingers have). Its frames come through the
+    gap-4 feeds (`overlay_video::Live` in the player, `VideoFeed` in
+    the export); new is its blend: screen (light leaks), black as
+    clear, or its own alpha.
+  - *Inserted* (the edit grows) it is an ordinary cut of the stinger's
+    file between two cuts, marked as a stinger: the time maths already
+    knows cuts.
+  - Its sound is part of it, with a level of its own (not a clip on SFX).
+  - The overlay lane stays for free cutaways.
+  - Packs: fetched or dropped in Dailix as a fifth kind, «Stinger pack»,
+    into one shared library (beside the LUTs and templates), each with
+    its licence line; beside a pack «→ Cut in Omnix» opens Omnix's
+    stinger window: its player with I/O and the cut point, the blend,
+    the sound's level, tried on the join picked; «Save as transition»
+    with the licence inside the template.
+
+  **Sketch, in steps:** (1) the core: `Stinger { file, start, end,
+  cut_at, blend, level }` on a join and in a template, ops to put one on
+  (or off) and to insert one as a cut, `describe`, `omnix looks` with
+  each stinger template's length, sound, licence; `omnix stinger save`
+  from a file's span. (2) Drawing: the player and the export alike, a
+  test of both. (3) Its sound in the player and the mixdown. (4) The
+  Transitions lane shows a stinger's zone, name and cut point; the
+  inserted cut is labelled. (5) The stinger window in Omnix. (6) Dailix:
+  the «Stinger pack» kind into the shared library, «→ Cut in Omnix».
+  (7) The white-noise transition, generated. (8) Docs and the guide.
 - **25e. 360 looks:** a whip round the sphere, little-planet zoom,
   sphere roll; wait for 360 footage (the camera not before ~2027-02).
 - **25f. The transitions lane** (checked 2026-11-09; user, 2026-11-01:

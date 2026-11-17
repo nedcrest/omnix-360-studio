@@ -1718,6 +1718,20 @@ WebP and the like → PNG); a milestone of its own, «Додаткові мат�
 Joined by gap 25d (2026-11-11): what's downloaded can be cut into the
 project's own templates (stingers first).
 
+**Built 2026-11-17, waiting for the user's check.** Dailix's `fetch.rs`:
+yt-dlp run as a program (no playlist, no overwrite, sound as FLAC,
+video ≤1080p MP4, a span cut at its frames), its printed licence and
+author put in the line (`--print after_move`), «⚠ to check» where the
+source is silent; a picture by link read by ffmpeg into PNG; files
+dropped on a trip's page by their ending (a sound ≤30 s an effect),
+pictures as PNG, never over a file; a dropped file's line names only
+its file. The trip's page: a section counting each folder and its
+lines to check, the link form, the bar's «fetching N%». `dailix fetch`
+and `dailix take`. The folder names live once in `dailix_sheet::layout`.
+Not yet: cookies for age-gated videos (grab.py had them; left out as
+the user's own session), a list of each folder's files with their
+licences in the window. Guide: `docs/guide/outside.md`.
+
 ## Format rule for all of these
 
 New fields only, each `#[serde(default, skip_serializing_if = …)]`, so every

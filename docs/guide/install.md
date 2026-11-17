@@ -11,6 +11,10 @@ to Omnix, and each finds the other beside it.
 - **ffmpeg and ffprobe** on your `PATH`. On Debian or Ubuntu:
   `sudo apt install ffmpeg`.
 - **ALSA** for sound (PipeWire and PulseAudio work through it).
+- For Dailix to fetch video and sound by link: **yt-dlp** on your
+  `PATH` or in Dailix's tools folder (`~/.config/dailix/tools`). From
+  [its releases](https://github.com/yt-dlp/yt-dlp/releases) or
+  `pipx install yt-dlp`. YouTube also needs **Node.js** or **Deno**.
 - To build: **Rust** 1.88 or newer ([rustup.rs](https://rustup.rs)), and
   on Debian or Ubuntu `sudo apt install pkg-config libasound2-dev`.
 

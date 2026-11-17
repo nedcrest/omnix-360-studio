@@ -14,6 +14,7 @@
 
 - [Change a clip's speed](speed.md)
 - [Lay a video over the picture](cutaway.md)
+- [Bring in outside material](outside.md)
 
 # Explanation
 

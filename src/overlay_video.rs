@@ -75,11 +75,25 @@ impl VideoFeed {
 /// a time, it decodes off the window's thread, the latest ask winning;
 /// the window draws whatever came last. Stopped when dropped.
 pub struct Live {
-    want: Arc<(std::sync::Mutex<Option<f64>>, std::sync::Condvar)>,
+    state: Arc<(std::sync::Mutex<State>, std::sync::Condvar)>,
     got: Arc<std::sync::Mutex<Option<Got>>>,
-    stop: Arc<std::sync::atomic::AtomicBool>,
-    /// Asked and not answered yet (the ask taken counts till its frame).
-    pending: Arc<std::sync::atomic::AtomicBool>,
+}
+
+/// What the window and the feed's thread share, under one lock (the
+/// audit, 2026-11-17: separate flags lost a wake-up on drop and could
+/// say «nothing waits» with an ask just made).
+#[derive(Default)]
+struct State {
+    /// The time asked for, not taken yet.
+    want: Option<f64>,
+    /// The time being decoded.
+    making: Option<f64>,
+    /// An ask waits for its frame.
+    pending: bool,
+    /// Dropped: the thread ends.
+    stop: bool,
+    /// The file couldn't be read: nothing will come.
+    dead: bool,
 }
 
 /// The player's live feeds, by item, its file and its dress.
@@ -91,63 +105,81 @@ type Got = (f64, u64, Arc<Picture>);
 /// Tells frames apart for the GPU: each new one is uploaded once.
 static NEXT_FRAME: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1 << 40);
 
+/// Two times are one frame apart at most half a frame.
+fn same_frame(a: f64, b: f64, fps: f64) -> bool {
+    (a - b).abs() < 0.5 / fps.max(1.0)
+}
+
 impl Live {
     /// `input`'s frames no bigger than `most`, at `fps`, dressed as `kind`
     /// says if it does.
     pub fn start(input: PathBuf, most: (u32, u32), fps: f64, kind: Option<crate::dress::Kind>) -> Live {
-        let live = Live { want: Default::default(), got: Default::default(), stop: Default::default(), pending: Default::default() };
-        let (want, got, stop, pending) = (live.want.clone(), live.got.clone(), live.stop.clone(), live.pending.clone());
+        let live = Live { state: Default::default(), got: Default::default() };
+        let (state, got) = (live.state.clone(), live.got.clone());
         std::thread::spawn(move || {
+            let (lock, ready) = &*state;
+            let die = |e: anyhow::Error| {
+                let mut s = lock.lock().unwrap();
+                (s.dead, s.pending, s.making) = (true, false, None);
+                eprintln!("{}: {e:#}", input.display());
+            };
             let mut feed = match VideoFeed::new(&input, most, fps) {
                 Ok(f) => f,
-                Err(e) => return eprintln!("{}: {e:#}", input.display()),
+                Err(e) => return die(e),
             };
             loop {
                 let t = {
-                    let (lock, ready) = &*want;
-                    let mut asked = lock.lock().unwrap();
-                    while asked.is_none() && !stop.load(std::sync::atomic::Ordering::Relaxed) {
-                        asked = ready.wait(asked).unwrap();
+                    let mut s = lock.lock().unwrap();
+                    while s.want.is_none() && !s.stop {
+                        s = ready.wait(s).unwrap();
                     }
-                    if stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    if s.stop {
                         return;
                     }
-                    asked.take().expect("waited for it")
+                    let t = s.want.take().expect("waited for it");
+                    s.making = Some(t);
+                    t
                 };
                 match feed.frame_at(t) {
                     Ok(p) => {
                         let p = kind.map_or(p.clone(), |k| Arc::new(crate::dress::dress(&p, k)));
                         let id = NEXT_FRAME.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         *got.lock().unwrap() = Some((t, id, p));
-                        if want.0.lock().unwrap().is_none() {
-                            pending.store(false, std::sync::atomic::Ordering::Relaxed);
+                        let mut s = lock.lock().unwrap();
+                        s.making = None;
+                        if s.want.is_none() {
+                            s.pending = false;
                         }
                     }
-                    Err(e) => {
-                        pending.store(false, std::sync::atomic::Ordering::Relaxed);
-                        return eprintln!("{}: {e:#}", input.display());
-                    }
+                    Err(e) => return die(e),
                 }
             }
         });
         live
     }
 
-    /// Asks for its frame at `t` (its own time), unless that's the one it has.
+    /// Asks for its frame at `t` (its own time), unless that's the one it
+    /// has, is making or was asked for already.
     pub fn ask(&self, t: f64, fps: f64) {
-        if self.got.lock().unwrap().as_ref().is_some_and(|(at, _, _)| (at - t).abs() < 0.5 / fps.max(1.0)) {
+        let (lock, ready) = &*self.state;
+        let mut s = lock.lock().unwrap();
+        let on_its_way = s.want.or(s.making);
+        if s.dead || on_its_way.is_some_and(|w| same_frame(w, t, fps)) {
             return;
         }
-        let (lock, ready) = &*self.want;
-        *lock.lock().unwrap() = Some(t);
-        self.pending.store(true, std::sync::atomic::Ordering::Relaxed);
+        if on_its_way.is_none() && self.got.lock().unwrap().as_ref().is_some_and(|(at, _, _)| same_frame(*at, t, fps)) {
+            return;
+        }
+        s.want = Some(t);
+        s.pending = true;
         ready.notify_one();
     }
 
     /// Whether an ask waits for its frame (the window keeps drawing till
-    /// it's in).
+    /// it's in); never once its file failed.
     pub fn waiting(&self) -> bool {
-        self.pending.load(std::sync::atomic::Ordering::Relaxed)
+        let s = self.state.0.lock().unwrap();
+        s.pending && !s.dead
     }
 
     /// The last frame it made, and its id.
@@ -158,8 +190,9 @@ impl Live {
 
 impl Drop for Live {
     fn drop(&mut self) {
-        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
-        self.want.1.notify_one();
+        let (lock, ready) = &*self.state;
+        lock.lock().unwrap().stop = true;
+        ready.notify_all();
     }
 }
 
@@ -235,6 +268,18 @@ mod tests {
         assert!(!live.waiting() && live.latest().unwrap().0 == id, "the frame it has isn't asked for again");
         drop(live);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_feed_whose_file_fails_stops_waiting() {
+        let live = Live::start(PathBuf::from("/nowhere/gone.mp4"), (64, 36), 10.0, None);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        live.ask(1.0, 10.0);
+        while live.waiting() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            live.ask(1.0, 10.0);
+        }
+        assert!(!live.waiting() && live.latest().is_none(), "the window isn't kept drawing for nothing");
     }
 
     #[test]

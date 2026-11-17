@@ -2294,3 +2294,24 @@ so. Plan: `docs/PUBLISH.md`.
 **Done 2026-11-17, checked by the user**: both repos public (recreated
 2026-11-16 to drop the force-push traces), release v0.1.0, the READMEs,
 the working docs shown and the diary moved to a private notes repo.
+
+### 120. Release 0.2.0: Dailix's first release beside Omnix's — medium (user, 2026-11-17)
+
+Someone coming from the CV could download and run Omnix, but Dailix
+only from source: half of the project out of reach. The user chose,
+2026-11-17, to make the next release one of both: Dailix 0.1.0 (its
+first) with its own archive, install.sh and AppImage on its releases
+page, built in the same Ubuntu 22.04 container as Omnix's; Omnix 0.2.0
+(the bin, the audit's fixes, the parts). Each must find the other
+installed beside it: in `~/.local/bin` by install.sh, or as two
+AppImages in one folder (`omnix::sibling` looked only on PATH and in a
+repo beside). Checked as a stranger before publishing.
+
+**Done 2026-11-17, looked at by the user**: Omnix v0.2.0,
+Dailix v0.1.0 (archive, AppImage, install.sh, SHA256SUMS each), built
+by `packaging/build-release.sh --linux` and `dailix/packaging/
+build-release.sh`. Checked as a stranger: both installed from GitHub
+with `curl … | sh` into an empty home; «→ Omnix» found Omnix in Dailix's
+own folder (off PATH) and as a second AppImage beside Dailix's
+(`sibling::locate`). Found on the way: install.sh said ALSA was missing
+whenever /sbin was off PATH (fixed in both).

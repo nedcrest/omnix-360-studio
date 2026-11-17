@@ -23,6 +23,21 @@ pub enum ItemOp {
         #[serde(default)]
         lane: usize,
     },
+    /// A video's span `start`..`end` (its own time) on lane `lane` of the
+    /// overlay track at edit time `at`, or where it fits nearest (gap 4): a
+    /// cutaway over the picture, muted, the sound under it left as it is.
+    AddVideo {
+        input: PathBuf,
+        at: f64,
+        start: f64,
+        end: f64,
+        #[serde(default)]
+        lane: usize,
+    },
+    /// What of a video item shows: its own time from `start`, as long as it
+    /// was, staying where it is on the edit; within its file's `most`
+    /// seconds.
+    Slip { item: Id, start: f64, most: f64 },
     /// Text on lane `lane` of the text track at edit time `at` for `len`
     /// seconds, or where it fits nearest.
     AddText {
@@ -126,6 +141,8 @@ fn check_bars(b: &crate::overlay::Bars) -> Result<(), OpError> {
 pub(super) fn apply(p: &mut Project, op: &ItemOp) -> Result<Outcome, OpError> {
     match op {
         ItemOp::AddPictures { inputs, at, len, lane } => add_pictures(p, inputs, *at, *len, *lane),
+        ItemOp::AddVideo { input, at, start, end, lane } => add_video(p, input, *at, (*start, *end), *lane),
+        &ItemOp::Slip { item, start, most } => slip_item(p, item, start, most),
         ItemOp::AddText { text, at, len, lane } => {
             positive(*len)?;
             reachable(p, Track::Text, *lane)?;
@@ -161,26 +178,7 @@ pub(super) fn apply(p: &mut Project, op: &ItemOp) -> Result<Outcome, OpError> {
             said(format!("item #{item}: {}", super::cuts::set_knob(style.look, &mut style.params, key, *value)?))
         }
         &ItemOp::Move { item, at, lane } => move_item(p, item, at, lane),
-        &ItemOp::AddLane { track } => {
-            shown(p, track).push(crate::overlay::Lane::default());
-            said(format!("{track:?} track: lane {} added on top", p.track_lanes_mut(track).len() - 1))
-        }
-        ItemOp::LaneName { track, lane, name } => {
-            let l = shown(p, *track).get_mut(*lane).ok_or_else(|| OpError::NotFound(format!("lane {lane} of the {track:?} track")))?;
-            l.name = name.as_ref().map(|n| n.trim().to_owned()).filter(|n| !n.is_empty());
-            said(format!("{track:?} lane {lane}: {}", l.name.as_deref().unwrap_or("no name")))
-        }
-        &ItemOp::LaneSync { track, lane, on } => {
-            let l = shown(p, track).get_mut(lane).ok_or_else(|| OpError::NotFound(format!("lane {lane} of the {track:?} track")))?;
-            l.sync = on;
-            said(format!("{track:?} lane {lane}: sync lock {}", if on { "on" } else { "off" }))
-        }
-        &ItemOp::LaneHidden { track, lane, hidden } => {
-            let l = shown(p, track).get_mut(lane).ok_or_else(|| OpError::NotFound(format!("lane {lane} of the {track:?} track")))?;
-            l.hidden = hidden;
-            said(format!("{track:?} lane {lane}: {}", if hidden { "hidden" } else { "shown" }))
-        }
-        &ItemOp::RemoveLane { track, lane } => remove_lane(p, track, lane),
+        ItemOp::AddLane { .. } | ItemOp::LaneName { .. } | ItemOp::LaneSync { .. } | ItemOp::LaneHidden { .. } | ItemOp::RemoveLane { .. } => apply_lane(p, op),
         &ItemOp::Trim { item, end, t, most } => trim_item(p, item, end, t, most),
         ItemOp::SetText { item, text } => {
             let (track, lane, i) = find(p, *item)?;
@@ -251,6 +249,74 @@ fn add_pictures(p: &mut Project, inputs: &[PathBuf], mut at: f64, len: f64, lane
     }
     let Some(id) = last else { return Err(OpError::Invalid("no pictures to add".into())) };
     Ok(Outcome { summary: format!("{} picture(s) added, the last item #{id}", inputs.len()), made: Some(id) })
+}
+
+/// The lanes' own ops: one added, named, synced, hidden, taken away.
+fn apply_lane(p: &mut Project, op: &ItemOp) -> Result<Outcome, OpError> {
+    match op {
+        &ItemOp::AddLane { track } => {
+            shown(p, track).push(crate::overlay::Lane::default());
+            said(format!("{track:?} track: lane {} added on top", p.track_lanes_mut(track).len() - 1))
+        }
+        ItemOp::LaneName { track, lane, name } => {
+            let l = shown(p, *track).get_mut(*lane).ok_or_else(|| OpError::NotFound(format!("lane {lane} of the {track:?} track")))?;
+            l.name = name.as_ref().map(|n| n.trim().to_owned()).filter(|n| !n.is_empty());
+            said(format!("{track:?} lane {lane}: {}", l.name.as_deref().unwrap_or("no name")))
+        }
+        &ItemOp::LaneSync { track, lane, on } => {
+            let l = shown(p, track).get_mut(lane).ok_or_else(|| OpError::NotFound(format!("lane {lane} of the {track:?} track")))?;
+            l.sync = on;
+            said(format!("{track:?} lane {lane}: sync lock {}", if on { "on" } else { "off" }))
+        }
+        &ItemOp::LaneHidden { track, lane, hidden } => {
+            let l = shown(p, track).get_mut(lane).ok_or_else(|| OpError::NotFound(format!("lane {lane} of the {track:?} track")))?;
+            l.hidden = hidden;
+            said(format!("{track:?} lane {lane}: {}", if hidden { "hidden" } else { "shown" }))
+        }
+        &ItemOp::RemoveLane { track, lane } => remove_lane(p, track, lane),
+        _ => unreachable!("apply_lane is given the lanes' ops only"),
+    }
+}
+
+/// `AddVideo`: a video's span over the picture, where it fits nearest.
+fn add_video(p: &mut Project, input: &std::path::Path, at: f64, (start, end): (f64, f64), lane: usize) -> Result<Outcome, OpError> {
+    if !dailix_sheet::footage::is_video(input) {
+        return Err(OpError::Invalid(format!("{} isn't a video", input.display())));
+    }
+    if !(start.is_finite() && start >= 0.0) {
+        return Err(OpError::OutOfRange { what: "a video's start", value: start, least: 0.0, most: f64::INFINITY });
+    }
+    positive(end - start)?;
+    reachable(p, Track::Overlay, lane)?;
+    let id = p.next_id();
+    let at = add(p, Track::Overlay, lane, Item { id, input: input.to_path_buf(), text: None, at, start, end, motion: Vec::new(), effects: Vec::new(), bars: None, automation: Vec::new(), kind: None, style: None, group: None });
+    Ok(Outcome { summary: format!("video item #{id} at {at:.2} s, {:.2} s of it", end - start), made: Some(id) })
+}
+
+/// `Slip`: a video item showing another span of its file, as long, where
+/// it was; its keys and automation move with what shows.
+fn slip_item(p: &mut Project, item: Id, start: f64, most: f64) -> Result<Outcome, OpError> {
+    let (track, lane, i) = find(p, item)?;
+    let it = &mut p.track_lanes_mut(track)[lane].items[i];
+    if !it.is_video() {
+        return Err(OpError::Invalid(format!("item #{item} isn't a video")));
+    }
+    let len = it.end - it.start;
+    if !(start.is_finite() && start >= 0.0 && start + len <= most + 1e-9) {
+        return Err(OpError::OutOfRange { what: "a slip's start", value: start, least: 0.0, most: (most - len).max(0.0) });
+    }
+    let by = start - it.start;
+    (it.start, it.end) = (start, start + len);
+    for k in &mut it.motion {
+        k.t += by;
+    }
+    for k in &mut it.effects {
+        k.t += by;
+    }
+    for a in &mut it.automation {
+        a.shift(by);
+    }
+    said(format!("item #{item}: {:.2}-{:.2} s of its file", it.start, it.end))
 }
 
 /// `Move`: the item to `want`, or onto another lane there; held at the
@@ -349,6 +415,26 @@ mod tests {
     use super::super::{Op, check};
     use super::*;
     use crate::model::edit::Edit;
+
+    #[test]
+    fn a_video_lies_over_the_picture_and_slips_within_its_file() {
+        let mut e = Edit::default();
+        let add = |input: &str, start, end| Op::Item(ItemOp::AddVideo { input: input.into(), at: 2.0, start, end, lane: 0 });
+        let v = e.apply(&add("broll.MP4", 5.0, 9.0)).unwrap().made.unwrap();
+        let it = &e.overlays[0].items[0];
+        assert_eq!((it.at, it.start, it.end, it.is_video()), (2.0, 5.0, 9.0, true));
+        assert!(e.apply(&add("photo.jpg", 0.0, 2.0)).is_err(), "a picture isn't a video");
+        assert!(e.apply(&add("broll.MP4", 3.0, 3.0)).is_err() && e.apply(&add("broll.MP4", -1.0, 2.0)).is_err());
+        // Slipped: another 4 s of its file, where it was; its keys go with what shows.
+        e.overlays[0].items[0].effects.push(crate::grade::EffectKey { t: 6.0, grade: Default::default(), ease: Default::default() });
+        e.apply(&Op::Item(ItemOp::Slip { item: v, start: 10.0, most: 20.0 })).unwrap();
+        let it = &e.overlays[0].items[0];
+        assert_eq!((it.at, it.start, it.end, it.effects[0].t), (2.0, 10.0, 14.0, 11.0));
+        assert!(e.apply(&Op::Item(ItemOp::Slip { item: v, start: 17.0, most: 20.0 })).is_err(), "past the file's end");
+        // Only a video slips.
+        let pic = e.apply(&Op::Item(ItemOp::AddPictures { inputs: vec!["photo.jpg".into()], at: 20.0, len: 2.0, lane: 0 })).unwrap().made.unwrap();
+        assert!(e.apply(&Op::Item(ItemOp::Slip { item: pic, start: 1.0, most: 20.0 })).is_err());
+    }
 
     #[test]
     fn a_new_projects_shown_lane_can_be_named_hidden_and_added_over() {

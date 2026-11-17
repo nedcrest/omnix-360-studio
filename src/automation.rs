@@ -118,6 +118,13 @@ fn is_smooth(e: &Ease) -> bool {
 }
 
 impl AutoClip {
+    /// Moved `by` seconds in its clip's time, every point with it: what
+    /// shows of a video slipped (gap 4) keeps its curves on its moments.
+    pub fn shift(&mut self, by: f64) {
+        (self.from, self.to) = (self.from + by, self.to + by);
+        self.points.iter_mut().for_each(|q| q.t += by);
+    }
+
     pub fn covers(&self, t: f64) -> bool {
         t >= self.from && t <= self.to
     }

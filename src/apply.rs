@@ -177,7 +177,7 @@ pub(crate) fn describe_lines(p: &Project) -> Vec<String> {
             let label = match (&i.text, i.bars) {
                 (Some(t), _) => format!("«{}»", t.content),
                 (None, Some(b)) => format!("bars {:.2}:1, sliding {:.1} s, colour {:?}", b.ratio, b.slide, b.colour),
-                (None, None) => format!("{}{}", name(&i.input), i.kind.map_or(String::new(), |k| format!(" as a {}", k.name().to_lowercase()))),
+                (None, None) => format!("{}{}{}", name(&i.input), if i.is_video() { " (video, muted)" } else { "" }, i.kind.map_or(String::new(), |k| format!(" as a {}", k.name().to_lowercase()))),
             };
             println(format!("  item #{:<2} {:7.2}-{:7.2} s  {label}", i.id, i.at, i.ends()));
             if let Some(t) = &i.text {

@@ -223,6 +223,12 @@ impl Item {
         (!self.input.as_os_str().is_empty()).then_some(self.input.as_path())
     }
 
+    /// Whether it's a video (gap 4: a cutaway over the picture), its own
+    /// time a span of its file; muted.
+    pub fn is_video(&self) -> bool {
+        self.text.is_none() && self.bars.is_none() && self.file().is_some_and(dailix_sheet::footage::is_video)
+    }
+
     /// A name for it: the file's, or its text's first line.
     pub fn name(&self) -> String {
         if let Some(bars) = self.bars {

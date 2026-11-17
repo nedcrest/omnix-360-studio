@@ -2540,9 +2540,25 @@ impl Timeline {
         zones
     }
 
+    /// The stingers on the lane (gap 25d), each on the join before cut
+    /// `i`: its left and right edges and its cut point (the join itself),
+    /// in pixels, and its name (its file's).
+    fn stinger_zones(&self, b: Rectangle) -> Vec<(usize, f32, f32, f32, String)> {
+        self.blocks
+            .iter()
+            .enumerate()
+            .filter_map(|(i, c)| {
+                let s = c.cut.stinger.as_ref().filter(|_| i > 0)?;
+                let (from, to) = s.span(c.from);
+                let name = s.file.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                Some((i, self.x(from, b), self.x(to, b), self.x(c.from, b), name))
+            })
+            .collect()
+    }
+
     /// What a press at `x` on the transitions lane meets: the edge that
     /// sets a zone's length (an overlap's start, an edge look's inner
-    /// side), the zone, or empty lane.
+    /// side), the zone, a stinger (its join picked), or empty lane.
     fn zone_hit(&self, x: f32, b: Rectangle) -> Hit {
         let zones = self.zones(b);
         let grip = |at: f32| (x - at).abs() <= 5.0;
@@ -2551,18 +2567,23 @@ impl Timeline {
                 return Hit::ZoneEdge { cut, side };
             }
         }
-        zones.iter().find(|z| x >= z.3 && x <= z.4).map_or(Hit::ZoneDraw, |&(join, _, side, ..)| Hit::Zone { join, side })
+        if let Some(&(join, _, side, ..)) = zones.iter().find(|z| x >= z.3 && x <= z.4) {
+            return Hit::Zone { join, side };
+        }
+        self.stinger_zones(b).iter().find(|z| x >= z.1 && x <= z.2).map_or(Hit::ZoneDraw, |z| Hit::Zone { join: z.0, side: None })
     }
 
     /// The lane's name: «▾ Transitions» open, «▸ Transitions (3)» folded.
     fn trans_tag(&self) -> String {
-        if self.folds.transitions { format!("▸ Transitions ({})", self.zones(Rectangle::default()).len()) } else { "▾ Transitions".to_owned() }
+        let n = self.zones(Rectangle::default()).len() + self.stinger_zones(Rectangle::default()).len();
+        if self.folds.transitions { format!("▸ Transitions ({n})") } else { "▾ Transitions".to_owned() }
     }
 
     /// The zones on the lane, the join picked framed, and a rectangle
     /// being drawn.
     fn draw_zones(&self, frame: &mut Frame, theme: &Theme, b: Rectangle, drag: &Drag) {
         let (top, h) = (self.rows.trans_top + 2.0, self.rows.trans - 4.0);
+        self.draw_stingers(frame, theme, b, (top, h));
         for (join, cut, side, l, r) in self.zones(b) {
             let shape = Path::rectangle(Point::new(l, top), Size::new(r - l, h));
             frame.fill(&shape, TRANSITION.scale_alpha(if side.is_none() { 0.55 } else { 0.3 }));
@@ -2584,6 +2605,35 @@ impl Timeline {
         if let Drag::Zone { x0, x1 } = *drag {
             let shape = Path::rectangle(Point::new(x0.min(x1), top), Size::new((x1 - x0).abs(), h));
             frame.stroke(&shape, Stroke::default().with_width(1.5).with_color(TRANSITION));
+        }
+    }
+}
+
+impl Timeline {
+    /// The stingers on the lane: a striped zone over its span, its cut
+    /// point a bright line (where the edit switches under it), its name
+    /// where it fits; framed when its join is picked.
+    fn draw_stingers(&self, frame: &mut Frame, theme: &Theme, b: Rectangle, (top, h): (f32, f32)) {
+        for (join, l, r, at, name) in self.stinger_zones(b) {
+            let shape = Path::rectangle(Point::new(l, top), Size::new(r - l, h));
+            frame.fill(&shape, TRANSITION.scale_alpha(0.25));
+            // Stripes, so it reads as a clip laid over, not an overlap.
+            frame.with_clip(Rectangle::new(Point::new(l, top), Size::new((r - l).max(1.0), h)), |f| {
+                let mut x = l - h;
+                while x < r {
+                    f.stroke(&Path::line(Point::new(x, top + h), Point::new(x + h, top)), Stroke::default().with_width(1.0).with_color(TRANSITION.scale_alpha(0.45)));
+                    x += 6.0;
+                }
+            });
+            frame.stroke(&shape, Stroke::default().with_width(1.0).with_color(TRANSITION));
+            frame.fill(&Path::rectangle(Point::new(at - 1.0, top), Size::new(2.0, h)), iced::Color::WHITE);
+            if self.picked.join() == Some(join) {
+                selection_frame(frame, &block_path((l, r), top, h), theme);
+            }
+            let label = format!("✦ {name}");
+            if !self.folds.transitions && at - l > label.chars().count() as f32 * 6.0 + 8.0 {
+                name_tag(frame, (l + 3.0, top + (h - 15.0) / 2.0), 15.0, &label, 11.0, 5.5);
+            }
         }
     }
 }
@@ -3354,6 +3404,20 @@ mod tests {
     /// each block and its sound are, what snaps, its marks and zones, and
     /// what's under the pointer everywhere. The seam moves none of it at
     /// speed 1.
+    #[test]
+    fn a_stinger_shows_over_its_join_and_a_press_on_it_picks_the_join() {
+        let (mut t, b) = timeline();
+        // On the join at 7 s (before the third cut), 0.8 s of its 2 s before it.
+        t.blocks[2].cut.stinger = Some(crate::stinger::Stinger { file: "/p/leaks.mp4".into(), start: 10.0, end: 12.0, cut_at: 0.8, blend: Default::default(), level: 0.0, sound: true });
+        let zones = t.stinger_zones(b);
+        assert_eq!(zones.len(), 1);
+        let (join, l, r, at, name) = &zones[0];
+        assert_eq!((*join, name.as_str()), (2, "leaks"));
+        assert!((at - t.x(7.0, b)).abs() < 0.01 && (l - t.x(6.2, b)).abs() < 0.01 && (r - t.x(8.2, b)).abs() < 0.01);
+        assert!(matches!(t.zone_hit(t.x(7.5, b), b), Hit::Zone { join: 2, side: None }));
+        assert!(matches!(t.zone_hit(t.x(9.5, b), b), Hit::ZoneDraw), "beyond it, the empty lane");
+    }
+
     #[test]
     fn the_films_timeline_is_where_it_was() {
         use crate::time_snapshot::{golden, n};

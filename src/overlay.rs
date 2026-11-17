@@ -698,6 +698,11 @@ impl<'a> Overlays<'a> {
                 pictures.push((key, Arc::new(picture)));
             }
         }
+        // A video that can't be read fails here, as a missing picture
+        // does, not frame after frame with the cutaway left out (audit).
+        for item in lanes.iter().flat_map(|l| &l.items).filter(|i| i.is_video()) {
+            crate::overlay_video::readable(&item.input)?;
+        }
         Ok(Overlays { lanes, pictures, videos: Default::default(), size, fps, fades, length })
     }
 
@@ -709,6 +714,10 @@ impl<'a> Overlays<'a> {
     /// Draws what shows at edit time `t` over `frame`.
     pub fn draw(&self, frame: &mut Frame, t: f64) {
         let black = self.fades.black(t, self.length);
+        // Videos no longer at `t` let their decoders go (audit: a film's
+        // every cutaway kept its ffmpeg till the end).
+        let here: Vec<(usize, usize)> = self.lanes.iter().enumerate().filter_map(|(n, l)| l.at(t).map(|(i, _)| (n, i))).collect();
+        self.videos.lock().unwrap().retain(|place, _| here.contains(place));
         for (n, (i, item)) in self.lanes.iter().enumerate().filter_map(|(n, l)| l.at(t).map(|at| (n, at))) {
             let frame_of_video;
             let picture = if item.is_video() {

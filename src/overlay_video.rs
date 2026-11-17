@@ -36,7 +36,7 @@ pub fn fit((w, h): (u32, u32), (mw, mh): (u32, u32)) -> (u32, u32) {
 impl VideoFeed {
     /// A feed of `input` at `fps`, its frames no bigger than `most`.
     pub fn new(input: &Path, most: (u32, u32), fps: f64) -> Result<Self> {
-        let flat = ffmpeg::flat(input)?.with_context(|| format!("{}: a 360 video can't go on the overlay lane", input.display()))?;
+        let flat = readable(input)?;
         let size = fit(flat.size(), most);
         Ok(VideoFeed { input: input.to_owned(), flat, size, fps: fps.max(1.0), decoder: None, next: 0.0, current: None })
     }
@@ -69,6 +69,11 @@ impl VideoFeed {
             }
         }
     }
+}
+
+/// `input` as a video can lie over the picture: an ordinary one, read.
+pub fn readable(input: &Path) -> Result<ffmpeg::Flat> {
+    ffmpeg::flat(input)?.with_context(|| format!("{}: a 360 video can't go on the overlay lane", input.display()))
 }
 
 /// A feed on a thread of its own, for the player: asked for its frame at
@@ -280,6 +285,14 @@ mod tests {
             live.ask(1.0, 10.0);
         }
         assert!(!live.waiting() && live.latest().is_none(), "the window isn't kept drawing for nothing");
+    }
+
+    #[test]
+    fn an_export_with_a_video_it_cant_read_fails_at_once() {
+        use crate::overlay::{Item, Lane, Overlays};
+        let item = Item { id: 1, input: "/nowhere/gone.mp4".into(), text: None, at: 0.0, start: 0.0, end: 2.0, motion: vec![], effects: vec![], bars: None, automation: vec![], kind: None, style: None, group: None };
+        let lane = Lane { items: vec![item], ..Default::default() };
+        assert!(Overlays::at_rate(vec![&lane], (64, 36), 10.0, Default::default(), 30.0).is_err());
     }
 
     #[test]

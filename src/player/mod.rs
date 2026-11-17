@@ -728,6 +728,9 @@ struct App {
     meter: meter::Meter,
     /// The overlays' pictures, scaled for the view: `None` while loading.
     overlay_pictures: std::collections::HashMap<String, Option<(u64, Arc<crate::overlay::Picture>)>>,
+    /// The video items' frames (gap 4), a feed on its own thread each, for
+    /// those at the playhead: by item, its file and its dress.
+    overlay_videos: std::cell::RefCell<crate::overlay_video::Feeds>,
     /// Their timeline thumbnails.
     overlay_thumbs: std::collections::HashMap<String, timeline::Thumb>,
     /// The selected text overlay's words as edited in the panel, and which
@@ -1012,6 +1015,7 @@ impl App {
             hits: Default::default(),
             meter: Default::default(),
             overlay_pictures: Default::default(),
+            overlay_videos: Default::default(),
             overlay_thumbs: Default::default(),
             text_content: Default::default(),
             text_of: None,
@@ -1284,7 +1288,7 @@ impl App {
         });
         // The crossfade's partner too: paused, its frame came in only with
         // the next event.
-        let busy = self.clip.iter().chain(self.partner.as_ref().map(|(_, c)| c)).any(|c| c.playback.busy()) || self.source_busy();
+        let busy = self.clip.iter().chain(self.partner.as_ref().map(|(_, c)| c)).any(|c| c.playback.busy()) || self.source_busy() || self.overlay_videos_waiting();
         let close = Subscription::batch([window::close_requests().map(|_| Message::CloseRequested), window::resize_events().map(|(_, s)| Message::WindowWidth(s.width))]);
         // The wait before a hovered tile's frames show, a screen frame at a time.
         let close = if self.bin.view && self.bin.hover.as_ref().is_some_and(|(_, _, shown)| !shown) {

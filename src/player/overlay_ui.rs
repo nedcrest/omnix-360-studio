@@ -33,7 +33,8 @@ impl App {
     /// (text since retyped) are let go.
     pub(super) fn load_overlay_pictures(&mut self) -> Task<Message> {
         let mut tasks = Vec::new();
-        let items: Vec<_> = self.edit.lanes().flat_map(|l| &l.items).cloned().collect();
+        // A video's frames come from its feed (`video_frames`), not a picture.
+        let items: Vec<_> = self.edit.lanes().flat_map(|l| &l.items).filter(|i| !i.is_video()).cloned().collect();
         let keys: std::collections::HashSet<String> = items.iter().map(crate::overlay::Item::key).collect();
         self.overlay_pictures.retain(|k, _| keys.contains(k));
         self.overlay_thumbs.retain(|k, _| keys.contains(k));
@@ -70,15 +71,41 @@ impl App {
     pub(super) fn overlay_draws(&self) -> Vec<gpu::OverlayDraw> {
         let t = self.position();
         let black = self.edit.fades.black(t, self.edit.duration());
+        let videos = self.video_frames(t);
         self.edit
             .shown_lanes()
             .filter_map(|lane| lane.at(t).map(|(_, it)| it))
-            .filter_map(|item| Some((item, self.overlay_pictures.get(&item.key())?.clone()?)))
+            .filter_map(|item| Some((item, if item.is_video() { videos.get(&item.id)?.clone() } else { self.overlay_pictures.get(&item.key())?.clone()? })))
             .flat_map(|(item, (id, picture))| {
                 let style = item.style.as_ref().map(|s| (s.spec(), item.local(t) as f32));
                 crate::overlay::spots(item, t).into_iter().map(move |(spot, grade)| gpu::OverlayDraw { id, picture: picture.clone(), spot, grade, black, style })
             })
             .collect()
+    }
+
+    /// The video items at edit time `t`: each one's feed asked for its frame
+    /// there (started if new; those no longer at the playhead stopped),
+    /// and the last frame each has made, by item.
+    fn video_frames(&self, t: f64) -> std::collections::HashMap<crate::project::Id, (u64, Arc<crate::overlay::Picture>)> {
+        const FPS: f64 = 30.0;
+        let shown: Vec<&crate::overlay::Item> = self.edit.shown_lanes().filter_map(|l| l.at(t).map(|(_, it)| it)).filter(|it| it.is_video()).collect();
+        let mut feeds = self.overlay_videos.borrow_mut();
+        feeds.retain(|(id, input, kind), _| shown.iter().any(|it| it.id == *id && it.input == *input && it.kind == *kind));
+        let mut frames = std::collections::HashMap::new();
+        for it in shown {
+            let live = feeds.entry((it.id, it.input.clone(), it.kind)).or_insert_with(|| crate::overlay_video::Live::start(it.input.clone(), (1280, 720), FPS, it.kind));
+            live.ask(it.local(t), FPS);
+            if let Some(f) = live.latest() {
+                frames.insert(it.id, f);
+            }
+        }
+        frames
+    }
+
+    /// Whether a video item's frame is on its way: the window draws on
+    /// till it's in.
+    pub(super) fn overlay_videos_waiting(&self) -> bool {
+        self.overlay_videos.borrow().values().any(crate::overlay_video::Live::waiting)
     }
 
     /// The overlays showing at the playhead for the view's handles, while

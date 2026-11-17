@@ -71,6 +71,98 @@ impl VideoFeed {
     }
 }
 
+/// A feed on a thread of its own, for the player: asked for its frame at
+/// a time, it decodes off the window's thread, the latest ask winning;
+/// the window draws whatever came last. Stopped when dropped.
+pub struct Live {
+    want: Arc<(std::sync::Mutex<Option<f64>>, std::sync::Condvar)>,
+    got: Arc<std::sync::Mutex<Option<Got>>>,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+    /// Asked and not answered yet (the ask taken counts till its frame).
+    pending: Arc<std::sync::atomic::AtomicBool>,
+}
+
+/// The player's live feeds, by item, its file and its dress.
+pub type Feeds = std::collections::HashMap<(crate::project::Id, PathBuf, Option<crate::dress::Kind>), Live>;
+
+/// A frame made: its time, its id, the picture.
+type Got = (f64, u64, Arc<Picture>);
+
+/// Tells frames apart for the GPU: each new one is uploaded once.
+static NEXT_FRAME: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1 << 40);
+
+impl Live {
+    /// `input`'s frames no bigger than `most`, at `fps`, dressed as `kind`
+    /// says if it does.
+    pub fn start(input: PathBuf, most: (u32, u32), fps: f64, kind: Option<crate::dress::Kind>) -> Live {
+        let live = Live { want: Default::default(), got: Default::default(), stop: Default::default(), pending: Default::default() };
+        let (want, got, stop, pending) = (live.want.clone(), live.got.clone(), live.stop.clone(), live.pending.clone());
+        std::thread::spawn(move || {
+            let mut feed = match VideoFeed::new(&input, most, fps) {
+                Ok(f) => f,
+                Err(e) => return eprintln!("{}: {e:#}", input.display()),
+            };
+            loop {
+                let t = {
+                    let (lock, ready) = &*want;
+                    let mut asked = lock.lock().unwrap();
+                    while asked.is_none() && !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                        asked = ready.wait(asked).unwrap();
+                    }
+                    if stop.load(std::sync::atomic::Ordering::Relaxed) {
+                        return;
+                    }
+                    asked.take().expect("waited for it")
+                };
+                match feed.frame_at(t) {
+                    Ok(p) => {
+                        let p = kind.map_or(p.clone(), |k| Arc::new(crate::dress::dress(&p, k)));
+                        let id = NEXT_FRAME.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        *got.lock().unwrap() = Some((t, id, p));
+                        if want.0.lock().unwrap().is_none() {
+                            pending.store(false, std::sync::atomic::Ordering::Relaxed);
+                        }
+                    }
+                    Err(e) => {
+                        pending.store(false, std::sync::atomic::Ordering::Relaxed);
+                        return eprintln!("{}: {e:#}", input.display());
+                    }
+                }
+            }
+        });
+        live
+    }
+
+    /// Asks for its frame at `t` (its own time), unless that's the one it has.
+    pub fn ask(&self, t: f64, fps: f64) {
+        if self.got.lock().unwrap().as_ref().is_some_and(|(at, _, _)| (at - t).abs() < 0.5 / fps.max(1.0)) {
+            return;
+        }
+        let (lock, ready) = &*self.want;
+        *lock.lock().unwrap() = Some(t);
+        self.pending.store(true, std::sync::atomic::Ordering::Relaxed);
+        ready.notify_one();
+    }
+
+    /// Whether an ask waits for its frame (the window keeps drawing till
+    /// it's in).
+    pub fn waiting(&self) -> bool {
+        self.pending.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// The last frame it made, and its id.
+    pub fn latest(&self) -> Option<(u64, Arc<Picture>)> {
+        self.got.lock().unwrap().as_ref().map(|(_, id, p)| (*id, p.clone()))
+    }
+}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.want.1.notify_one();
+    }
+}
+
 /// An RGB frame as an overlay's picture, opaque.
 fn picture_of(frame: &crate::stitch::Frame) -> Picture {
     let px = frame.width * frame.height;
@@ -124,6 +216,24 @@ mod tests {
         assert!(blue(colour(&feed.frame_at(1.8).unwrap())), "a jump ahead");
         let last = feed.frame_at(5.0).unwrap();
         assert!(blue(colour(&last)) && (last.width, last.height) == (64, 36), "its last frame holds");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_live_feed_answers_its_latest_ask_off_the_thread() {
+        let dir = std::env::temp_dir().join(format!("omnix-overlay-video-live-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let live = Live::start(red_then_blue(&dir), (64, 36), 10.0, None);
+        live.ask(1.5, 10.0);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while live.waiting() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let (id, p) = live.latest().expect("a frame came");
+        assert!(p.rgba[2] > 200 && !live.waiting(), "blue, at 1.5 s");
+        live.ask(1.5, 10.0);
+        assert!(!live.waiting() && live.latest().unwrap().0 == id, "the frame it has isn't asked for again");
+        drop(live);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

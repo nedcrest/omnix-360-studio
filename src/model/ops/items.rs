@@ -289,7 +289,8 @@ fn add_video(p: &mut Project, input: &std::path::Path, at: f64, (start, end): (f
     positive(end - start)?;
     reachable(p, Track::Overlay, lane)?;
     let id = p.next_id();
-    let at = add(p, Track::Overlay, lane, Item { id, input: input.to_path_buf(), text: None, at, start, end, motion: Vec::new(), effects: Vec::new(), bars: None, automation: Vec::new(), kind: None, style: None, group: None });
+    // `add` gives where it ends (the next one's place).
+    let at = add(p, Track::Overlay, lane, Item { id, input: input.to_path_buf(), text: None, at, start, end, motion: Vec::new(), effects: Vec::new(), bars: None, automation: Vec::new(), kind: None, style: None, group: None }) - (end - start);
     Ok(Outcome { summary: format!("video item #{id} at {at:.2} s, {:.2} s of it", end - start), made: Some(id) })
 }
 

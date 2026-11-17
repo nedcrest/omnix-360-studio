@@ -500,8 +500,12 @@ Steps:
   picks its join) too; step 5 as the Transitions panel's Stingers tab
   (the join's stinger set or taken off; a new one from the bin's
   player's I/O, put on or put in; saved with Templates, its licence
-  inside). Next Dailix (6): the «Stinger pack» kind into
-  `<config>/stingers`, «→ Cut in Omnix» opening it there.
+  inside); step 6: Dailix's «Stinger pack» kind into `<config>/
+  stingers` and «→ Cut in Omnix» (`omnix play --stinger`). Next the
+  white-noise transition (7) and the docs (8); then (9, user,
+  2026-11-17) the user tests the whole of it by hand, from fetching a
+  pack in Dailix to an exported film with stingers — a checklist with
+  the docs.
 
   **Before step 2, shared contracts — made (user, 2026-11-17: «so a
   refactor stays cheaper than when a whole system has grown on it»;

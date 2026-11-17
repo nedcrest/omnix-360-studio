@@ -28,6 +28,18 @@ pub struct Stinger {
     /// Its sound's level, dB (0: as it is).
     #[serde(default)]
     pub level: f64,
+    /// Whether its file has sound to play (`omnix stinger save` reads
+    /// it); one without has none on the edit.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub sound: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn is_yes(v: &bool) -> bool {
+    *v
 }
 
 fn screen() -> Blend {
@@ -118,6 +130,7 @@ pub fn save(name: &str, s: Stinger) -> anyhow::Result<Option<String>> {
     let beside = s.file.parent().map(|d| d.join(dailix_sheet::layout::LICENSES));
     let file_name = s.file.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let licence = beside.and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| licence_of(&t, &file_name));
+    let s = Stinger { sound: crate::ffmpeg::has_audio(&s.file).unwrap_or(false), ..s };
     crate::template::save(name, &crate::template::Template { stinger: Some(s), licence: licence.clone(), ..Default::default() })?;
     Ok(licence)
 }
@@ -141,7 +154,7 @@ mod tests {
     use super::*;
 
     fn leak() -> Stinger {
-        Stinger { file: "leaks.mp4".into(), start: 10.0, end: 12.0, cut_at: 0.8, blend: Blend::Screen, level: -6.0 }
+        Stinger { file: "leaks.mp4".into(), start: 10.0, end: 12.0, cut_at: 0.8, blend: Blend::Screen, level: -6.0, sound: true }
     }
 
     #[test]

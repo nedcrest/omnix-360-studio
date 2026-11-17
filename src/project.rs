@@ -1305,11 +1305,35 @@ impl Project {
         missing
     }
 
+    /// The sound the edit makes beside its cuts' and its tracks': a track
+    /// each, played by the export's mix and the player alike (the layers
+    /// refactor, R5) — the cuts' sound past their pictures and the
+    /// stingers' sound.
+    pub fn derived_tracks(&self) -> Vec<Music> {
+        let mut tracks = self.sound_beyond();
+        tracks.extend(self.stinger_sound());
+        tracks
+    }
+
+    /// Each stinger's sound (gap 25d) where it plays, at its level, a track
+    /// of its own at 0 dB: it isn't the clips' sound, their level isn't its.
+    fn stinger_sound(&self) -> Vec<Music> {
+        self.stingers()
+            .into_iter()
+            .filter(|p| p.stinger.sound)
+            .map(|p| {
+                let s = &p.stinger;
+                let clip = MusicClip { input: s.file.clone(), at: p.span().0, start: s.start, end: s.end, gain: s.level, ..Default::default() };
+                Music { clips: vec![clip], ..Default::default() }
+            })
+            .collect()
+    }
+
     /// The cuts' sound past their pictures (`Cut::sound_beyond`), a track
     /// each at the clips' level: one clip to a track, so the tail of one
     /// cut and the head of the next both play where they overlap rather
     /// than crossfade as a track's clips do.
-    pub fn sound_beyond(&self) -> Vec<Music> {
+    fn sound_beyond(&self) -> Vec<Music> {
         self.cuts
             .iter()
             .zip(offsets(&self.cuts))

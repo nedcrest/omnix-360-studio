@@ -86,7 +86,7 @@ pub fn measure(project: &Project, progress: &mut dyn FnMut(usize, usize)) -> Res
         let mut ws: Vec<Window> = project.cuts.iter().zip(&offsets).map(|(c, &at)| window(at, at + c.edit_len())).collect();
         let mut sp: Vec<Window> = speech.iter().map(|&(a, b)| window(a, b)).collect();
         // With their sound past the pictures (J- and L-cuts).
-        let beyond = project.sound_beyond();
+        let beyond = project.derived_tracks();
         let mix = Mix { sound_db: project.sound.volume, tracks: beyond.iter().collect(), length, fades: project.fades };
         run(&cuts, &mix, &mut ws.iter_mut().chain(sp.iter_mut()).collect::<Vec<_>>())?;
         for ((n, c), w) in project.cuts.iter().enumerate().zip(ws) {
@@ -116,7 +116,7 @@ pub fn measure(project: &Project, progress: &mut dyn FnMut(usize, usize)) -> Res
     }
     // The whole film, as the export makes it.
     let mut whole = window(0.0, length);
-    let beyond = project.sound_beyond();
+    let beyond = project.derived_tracks();
     let mix = Mix::whole(project, &beyond, length);
     let peak = run(&cuts, &mix, &mut [&mut whole])?;
     progress(renders, renders);
@@ -150,7 +150,7 @@ pub fn over_time(project: &Project, every: f64) -> Result<Vec<Stretch>> {
     let video = crate::project::edit_length(&project.cuts);
     let length = if project.cuts.is_empty() { project.sound_clips().map(|c| c.ends()).fold(0.0, f64::max) } else { video };
     let mut ws: Vec<Window> = spans(length, every).into_iter().map(|(from, to)| Window { from, to, loudness: Loudness::default() }).collect();
-    let beyond = project.sound_beyond();
+    let beyond = project.derived_tracks();
     run(&cut_sounds(project), &Mix::whole(project, &beyond, length), &mut ws.iter_mut().collect::<Vec<_>>())?;
     Ok(ws.into_iter().map(|w| Stretch { at: w.from, lufs: w.loudness.integrated(), loudest: w.loudness.loudest() }).collect())
 }

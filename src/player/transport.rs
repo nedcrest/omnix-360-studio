@@ -90,7 +90,7 @@ impl App {
         // The cuts' sound past their pictures, played as sound clips are, so
         // a J-cut's head is heard under the cut before and an L-cut's tail
         // under the cut after.
-        let beyond = self.edit.sound_beyond();
+        let beyond = self.edit.derived_tracks();
         self.beyond.resize_with(beyond.len(), Default::default);
         let heard = self.listen.heard(listen::CLIP_SOUND);
         for (player, track) in self.beyond.iter_mut().zip(&beyond) {

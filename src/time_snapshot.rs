@@ -116,7 +116,7 @@ fn core(p: &Project) -> String {
             t += 0.25;
         }
     }
-    for m in p.sound_beyond() {
+    for m in p.derived_tracks() {
         writeln!(s, "project beyond {}", m.clips.iter().map(|c| format!("{}@{}", n(c.start), n(c.at))).collect::<Vec<_>>().join(" ")).unwrap();
     }
     // Tenths counted, not added up: the joins land on the grid exactly.

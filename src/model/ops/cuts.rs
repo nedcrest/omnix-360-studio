@@ -1041,11 +1041,19 @@ mod tests {
         let mut e = Edit::default();
         let a = e.apply(&add("a.mp4", 4.0, Place::End)).unwrap().made.unwrap();
         let b = e.apply(&add("b.mp4", 4.0, Place::End)).unwrap().made.unwrap();
-        let leak = Stinger { file: "leaks.mp4".into(), start: 10.0, end: 12.0, cut_at: 0.8, blend: Blend::Screen, level: -6.0 };
+        let leak = Stinger { file: "leaks.mp4".into(), start: 10.0, end: 12.0, cut_at: 0.8, blend: Blend::Screen, level: -6.0, sound: true };
         let put = |s: Option<Stinger>| Op::Cut(CutOp::Stinger { cut: b, stinger: s });
         assert!(e.apply(&Op::Cut(CutOp::Stinger { cut: a, stinger: Some(leak.clone()) })).is_err(), "no join before the first");
         e.apply(&put(Some(leak.clone()))).unwrap();
         assert_eq!(e.cuts[1].stinger.as_ref(), Some(&leak));
+        // Its sound plays from 0.8 s before the join (4 s) at its level,
+        // a track of its own; a silent one has none.
+        let tracks = e.derived_tracks();
+        let c = &tracks.last().unwrap().clips[0];
+        assert_eq!((c.input.to_str().unwrap(), c.at, c.start, c.end, c.gain), ("leaks.mp4", 3.2, 10.0, 12.0, -6.0));
+        e.apply(&put(Some(Stinger { sound: false, ..leak.clone() }))).unwrap();
+        assert!(e.derived_tracks().iter().all(|t| t.clips.iter().all(|c| c.input.to_str() != Some("leaks.mp4"))));
+        e.apply(&put(Some(leak.clone()))).unwrap();
         // It keeps the join plain; an overlap or a look waits till it's off.
         assert!(e.apply(&Op::Cut(CutOp::Crossfade { cut: b, seconds: 1.0 })).is_err());
         assert!(e.apply(&Op::Cut(CutOp::Transition { cut: b, look: Some(crate::transition::Look::Flash) })).is_err());

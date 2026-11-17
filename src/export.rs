@@ -269,7 +269,7 @@ pub(crate) fn export(project: &project::Project, opts: &StitchOpts, out: &Export
         let length = edit_seconds(&frames, &overlap, cuts.clone(), fps);
         // The cuts' sound past their pictures (J- and L-cuts) mixed as sound
         // clips at the clips' level, as the player plays it.
-        let beyond = project.sound_beyond();
+        let beyond = project.derived_tracks();
         let mix = ffmpeg::Mix::whole(project, &beyond, length);
         let mix = matches!(out.target, Target::One(_)).then_some(&mix);
         let mut encoder = ffmpeg::Encoder::new(&path, out.size, fps, &sound, mix, out.format, out.format == ffmpeg::Format::Resolve && gpu.is_some())?;
@@ -373,7 +373,7 @@ mod tests {
         for x in &sound {
             writeln!(s, "sound {} from {} for {:?} crossfade {} fades {} {} head {} tail {}", x.input.display(), n(x.start), x.duration.map(n), n(x.crossfade), n(x.fade_in), n(x.fade_out), n(x.head), n(x.tail)).unwrap();
         }
-        let beyond = p.sound_beyond();
+        let beyond = p.derived_tracks();
         let (args, graph) = ffmpeg::mix_args(&sound, &ffmpeg::Mix::whole(&p, &beyond, length));
         writeln!(s, "music inputs {}", args.join(" ")).unwrap();
         for part in graph.split(';') {

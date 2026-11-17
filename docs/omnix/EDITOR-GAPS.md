@@ -1476,7 +1476,9 @@ binary, so a user installs nothing more; tools mapped one-to-one onto
 the ops and their schemas; a test that drives a project through it.
 To weigh before building: the Rust MCP crate (rmcp) or a small JSON-RPC
 of our own; which tools first (describe, apply, ops-schema, export).
-Milestone «ШІ-монтаж».
+Milestone «ШІ-монтаж». The discussion (a separate repo, a gateway with
+connectors, pros and cons, what to configure, open questions) is in
+the private notes, `.analysis/MCP.md`.
 
 ### 118. One curve window for any automation — idea, medium (user, 2026-11-16)
 

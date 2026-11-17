@@ -69,7 +69,7 @@ const ADD_JOIN: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0
 /// clip, made in Dailix and chosen there (gap 77).
 pub(super) const SECTIONS: [(&str, Kind, &[&str]); 6] = [
     ("Footage", Kind::Clip, &["01_footage"]),
-    ("External video", Kind::Clip, &["06_external"]),
+    ("External video", Kind::Clip, &[dailix_sheet::layout::EXTERNAL]),
     ("Music", Kind::Sound(SoundTrack::Music), &[SoundTrack::Music.folder()]),
     ("Voice-over", Kind::Sound(SoundTrack::Voice), &[SoundTrack::Voice.folder()]),
     ("Sound effects", Kind::Sound(SoundTrack::Sfx), &[SoundTrack::Sfx.folder()]),

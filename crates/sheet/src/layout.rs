@@ -32,16 +32,26 @@ use std::path::{Path, PathBuf};
 pub const PICTURES: &str = "08_pictures";
 pub const OLD_PICTURES: &str = "08_graphics";
 
+/// Music, a voice-over recorded on its own, outside video (memes,
+/// inserts, transitions) and sound effects: each named here once.
+pub const MUSIC: &str = "02_audio/music";
+pub const VOICEOVER: &str = "02_audio/voiceover";
+pub const EXTERNAL: &str = "06_external";
+pub const SFX: &str = "07_sfx";
+/// In each folder of files from elsewhere: where each came from and on
+/// what terms.
+pub const LICENSES: &str = "LICENSES.md";
+
 /// The numbered folders (the same tree as footage-agent's, the user's
 /// earlier pipeline).
 pub const FOLDERS: [&str; 9] = [
     "01_footage",         // the clips, copied in; the originals stay in the sources
-    "02_audio/music",     // music
-    "02_audio/voiceover", // voice-over recorded on its own
+    MUSIC,
+    VOICEOVER,
     "03_proxies",         // light copies for quick editing (none made yet)
     "videos",             // a folder per video: its edit and its exports
-    "06_external",        // outside video: memes, inserts, transitions
-    "07_sfx",             // sound effects
+    EXTERNAL,
+    SFX,
     PICTURES,             // pictures and photos over the video: logos, captions, arrows
     LUTS,                 // LUT files (.cube) for this project's colour
 ];
@@ -56,7 +66,7 @@ pub const EXPORT: &str = "export";
 
 /// The folders whose files come from elsewhere: each gets a `LICENSES.md`
 /// to note where a file came from and on what terms.
-const LICENSED: [(&str, &str); 4] = [("02_audio/music", "Music"), ("06_external", "Outside video"), ("07_sfx", "Sound effects"), (PICTURES, "Pictures")];
+const LICENSED: [(&str, &str); 4] = [(MUSIC, "Music"), (EXTERNAL, "Outside video"), (SFX, "Sound effects"), (PICTURES, "Pictures")];
 
 /// Where the parts of the project folder `root` are.
 #[derive(Debug, Clone, PartialEq)]
@@ -145,7 +155,7 @@ impl Layout {
             }
         }
         for (dir, what) in LICENSED {
-            let f = self.root.join(dir).join("LICENSES.md");
+            let f = self.root.join(dir).join(LICENSES);
             if !f.exists() {
                 std::fs::write(&f, format!("# {what}\n\nA line per file: where it came from, its licence, whether it needs credit.\n\n| file | source | licence | credit |\n|------|--------|---------|--------|\n"))?;
                 made.push(f);

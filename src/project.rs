@@ -153,9 +153,9 @@ impl SoundTrack {
     /// add button opens and the bin looks.
     pub const fn folder(self) -> &'static str {
         match self {
-            SoundTrack::Music => "02_audio/music",
-            SoundTrack::Sfx | SoundTrack::Sfx2 => "07_sfx",
-            SoundTrack::Voice => "02_audio/voiceover",
+            SoundTrack::Music => dailix_sheet::layout::MUSIC,
+            SoundTrack::Sfx | SoundTrack::Sfx2 => dailix_sheet::layout::SFX,
+            SoundTrack::Voice => dailix_sheet::layout::VOICEOVER,
         }
     }
 

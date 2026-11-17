@@ -80,7 +80,7 @@ impl App {
         use crate::layers::Source;
         let t = self.position();
         let black = self.edit.fades.black(t, self.edit.duration());
-        let layers = crate::layers::layers_at(self.edit.shown_lanes(), t);
+        let layers = crate::layers::layers_at(&crate::layers::Over::of(&self.edit), t);
         let videos = self.video_frames(&layers);
         layers
             .into_iter()

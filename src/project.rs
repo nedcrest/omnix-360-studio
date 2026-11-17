@@ -1706,6 +1706,19 @@ impl Project {
         p
     }
 
+    /// Every stinger on a join, where it is (gap 25d): what the layers,
+    /// the sound, the Transitions lane and `describe` all read.
+    pub fn stingers(&self) -> Vec<crate::stinger::Placed> {
+        let offsets = offsets(&self.cuts);
+        (1..self.cuts.len())
+            .filter_map(|i| {
+                let s = self.cuts[i].stinger.clone()?;
+                let fits = crate::stinger::fits(self.cuts[i - 1].edit_len(), self.cuts[i].edit_len(), s.cut_at, s.len());
+                Some(crate::stinger::Placed { cut: self.cuts[i].id, join: offsets[i], stinger: s, fits })
+            })
+            .collect()
+    }
+
     /// Every clip on every sound track.
     pub fn sound_clips(&self) -> impl Iterator<Item = &MusicClip> {
         SoundTrack::ALL.into_iter().flat_map(|t| &self.track(t).clips)

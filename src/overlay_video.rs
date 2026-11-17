@@ -288,11 +288,36 @@ mod tests {
     }
 
     #[test]
+    fn the_export_screens_a_stinger_over_its_join() {
+        use crate::stinger::{Blend, Placed, Stinger};
+        let dir = std::env::temp_dir().join(format!("omnix-stinger-burn-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Its 0.5-2.0 s, cut point 0.5 s in, on a join at 10 s: 9.5-11 s;
+        // red till its own 1 s (edit 10.0), blue after.
+        let leak = Stinger { file: red_then_blue(&dir), start: 0.5, end: 2.0, cut_at: 0.5, blend: Blend::Screen, level: 0.0 };
+        let over = crate::layers::Over { lanes: vec![], stingers: vec![Placed { cut: 2, join: 10.0, stinger: leak, fits: Ok(()) }] };
+        let overlays = crate::overlay::Overlays::at_rate(over, (64, 36), 10.0, Default::default(), 30.0).unwrap();
+        let centre = |t: f64| {
+            let mut f = crate::stitch::Frame { width: 64, height: 36, rgb: vec![100; 64 * 36 * 3], deep: false };
+            overlays.draw(&mut f, t);
+            let i = (18 * 64 + 32) * 3;
+            [f.rgb[i], f.rgb[i + 1], f.rgb[i + 2]]
+        };
+        assert_eq!(centre(9.0), [100, 100, 100], "before it");
+        // Screen: what's red lightens red only; what's blue, blue only.
+        let red = centre(9.7);
+        assert!(red[0] > 240 && red[1] < 115 && red[2] < 115, "{red:?}");
+        let blue = centre(10.6);
+        assert!(blue[2] > 240 && blue[0] < 115 && blue[1] < 115, "{blue:?}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn an_export_with_a_video_it_cant_read_fails_at_once() {
         use crate::overlay::{Item, Lane, Overlays};
         let item = Item { id: 1, input: "/nowhere/gone.mp4".into(), text: None, at: 0.0, start: 0.0, end: 2.0, motion: vec![], effects: vec![], bars: None, automation: vec![], kind: None, style: None, group: None };
         let lane = Lane { items: vec![item], ..Default::default() };
-        assert!(Overlays::at_rate(vec![&lane], (64, 36), 10.0, Default::default(), 30.0).is_err());
+        assert!(Overlays::at_rate(crate::layers::Over { lanes: vec![&lane], stingers: vec![] }, (64, 36), 10.0, Default::default(), 30.0).is_err());
     }
 
     #[test]
@@ -304,7 +329,7 @@ mod tests {
         // At edit time 10, its own 0.5-2.0: red till 10.5, blue after.
         let item = Item { id: 1, input: video, text: None, at: 10.0, start: 0.5, end: 2.0, motion: vec![], effects: vec![], bars: None, automation: vec![], kind: None, style: None, group: None };
         let lane = Lane { items: vec![item], ..Default::default() };
-        let overlays = Overlays::at_rate(vec![&lane], (64, 36), 10.0, Default::default(), 30.0).unwrap();
+        let overlays = Overlays::at_rate(crate::layers::Over { lanes: vec![&lane], stingers: vec![] }, (64, 36), 10.0, Default::default(), 30.0).unwrap();
         let centre = |t: f64| {
             let mut f = crate::stitch::Frame { width: 64, height: 36, rgb: vec![0; 64 * 36 * 3], deep: false };
             overlays.draw(&mut f, t);

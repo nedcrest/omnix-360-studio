@@ -670,8 +670,9 @@ pub fn look(item: &Item, t: f64) -> (Place, Grade) {
 /// The overlays of an edit, their pictures loaded, to draw over frames at
 /// edit times: the export's `Burn` and project previews' tiles.
 pub struct Overlays<'a> {
-    /// Lowest first: the overlay lanes, then the text's.
-    lanes: Vec<&'a Lane>,
+    /// What lies over the picture: the lanes (the overlay lanes, then
+    /// the text's) and the stingers.
+    over: crate::layers::Over<'a>,
     /// Each item's picture, by its `Item::key`.
     pictures: Vec<(String, Arc<Picture>)>,
     /// Each video layer's frames (gap 4), by its feed key, started when
@@ -687,14 +688,14 @@ impl<'a> Overlays<'a> {
     /// Loads every picture `lanes` uses, at most twice the frame's `size`
     /// (none drawn bigger than the frame needs more); `fades` and the
     /// edit's `length` darken them with the picture under them.
-    pub fn new(lanes: Vec<&'a Lane>, size: (usize, usize), fades: crate::project::Fades, length: f64) -> Result<Self> {
-        Self::at_rate(lanes, size, 30.0, fades, length)
+    pub fn new(over: crate::layers::Over<'a>, size: (usize, usize), fades: crate::project::Fades, length: f64) -> Result<Self> {
+        Self::at_rate(over, size, 30.0, fades, length)
     }
 
     /// As `new`, its videos' frames at `fps` (the export's).
-    pub fn at_rate(lanes: Vec<&'a Lane>, size: (usize, usize), fps: f64, fades: crate::project::Fades, length: f64) -> Result<Self> {
+    pub fn at_rate(over: crate::layers::Over<'a>, size: (usize, usize), fps: f64, fades: crate::project::Fades, length: f64) -> Result<Self> {
         let mut pictures: Vec<(String, Arc<Picture>)> = Vec::new();
-        for item in lanes.iter().flat_map(|l| &l.items).filter(|i| !i.is_video()) {
+        for item in over.lanes.iter().flat_map(|l| &l.items).filter(|i| !i.is_video()) {
             let key = item.key();
             if !pictures.iter().any(|(k, _)| *k == key) {
                 let (picture, missing) = item.picture(2 * size.0.max(size.1), size.1)?;
@@ -706,22 +707,25 @@ impl<'a> Overlays<'a> {
         }
         // A video that can't be read fails here, as a missing picture
         // does, not frame after frame with the cutaway left out (audit).
-        for item in lanes.iter().flat_map(|l| &l.items).filter(|i| i.is_video()) {
+        for item in over.lanes.iter().flat_map(|l| &l.items).filter(|i| i.is_video()) {
             crate::overlay_video::readable(&item.input)?;
         }
-        Ok(Overlays { lanes, pictures, videos: Default::default(), size, fps, fades, length })
+        for s in &over.stingers {
+            crate::overlay_video::readable(&s.stinger.file)?;
+        }
+        Ok(Overlays { over, pictures, videos: Default::default(), size, fps, fades, length })
     }
 
     /// Whether anything shows at edit time `t`.
     pub fn any_at(&self, t: f64) -> bool {
-        self.lanes.iter().any(|l| l.at(t).is_some())
+        self.over.any_at(t)
     }
 
     /// Draws what shows at edit time `t` over `frame`: its layers
     /// (`layers::layers_at`), each source turned into pixels here.
     pub fn draw(&self, frame: &mut Frame, t: f64) {
         let black = self.fades.black(t, self.length);
-        let layers = crate::layers::layers_at(self.lanes.iter().copied(), t);
+        let layers = crate::layers::layers_at(&self.over, t);
         // Videos no longer showing let their decoders go (audit: a film's
         // every cutaway kept its ffmpeg till the end).
         crate::layers::keep_feeds(&mut self.videos.lock().unwrap(), &crate::layers::feeds_wanted(&layers));
@@ -777,8 +781,8 @@ pub struct Burn<'a> {
 
 impl<'a> Burn<'a> {
     /// With no lanes it passes frames on.
-    pub fn new(out: &'a mut dyn FrameSink, lanes: Vec<&'a Lane>, size: (usize, usize), fps: f64, fades: crate::project::Fades, length: f64) -> Result<Self> {
-        Ok(Burn { out, overlays: Overlays::at_rate(lanes, size, fps, fades, length)?, fps, n: 0 })
+    pub fn new(out: &'a mut dyn FrameSink, over: crate::layers::Over<'a>, size: (usize, usize), fps: f64, fades: crate::project::Fades, length: f64) -> Result<Self> {
+        Ok(Burn { out, overlays: Overlays::at_rate(over, size, fps, fades, length)?, fps, n: 0 })
     }
 }
 

@@ -111,7 +111,7 @@ pub(crate) fn preview_project(project: &project::Project, opts: &StitchOpts, eve
     }
     // Overlays and text as the export burns them in, so a title's place
     // shows on the sheet; the tiles leave out the edit's fades, so do they.
-    let overlays = overlay::Overlays::new(project.shown_lanes().collect(), size, Default::default(), project.duration())?;
+    let overlays = overlay::Overlays::new(crate::layers::Over::of(project), size, Default::default(), project.duration())?;
     let tiles = shots
         .par_iter()
         .map(|shot| {
@@ -159,7 +159,7 @@ pub(crate) fn frame_at(project: &project::Project, opts: &StitchOpts, t: f64, wi
     if let Some((spec, q)) = cut.edge_at(at) {
         f = crate::transition::blend(&spec, q, &f, &f);
     }
-    overlay::Overlays::new(project.shown_lanes().collect(), size, project.fades, project.duration())?.draw(&mut f, t);
+    overlay::Overlays::new(crate::layers::Over::of(project), size, project.fades, project.duration())?.draw(&mut f, t);
     Ok(f)
 }
 

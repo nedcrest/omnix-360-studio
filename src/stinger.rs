@@ -67,6 +67,35 @@ impl Stinger {
     }
 }
 
+/// A stinger where it is on the edit: on the join before cut `cut`, at
+/// edit time `join`; `fits` whether it still fits its two cuts (they may
+/// have changed since it was put on).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Placed {
+    pub cut: crate::project::Id,
+    pub join: f64,
+    pub stinger: Stinger,
+    pub fits: Result<(), String>,
+}
+
+impl Placed {
+    /// Its edit span.
+    pub fn span(&self) -> (f64, f64) {
+        self.stinger.span(self.join)
+    }
+
+    /// Whether it shows at edit time `t`.
+    pub fn at(&self, t: f64) -> bool {
+        let (a, b) = self.span();
+        t >= a && t < b
+    }
+
+    /// Its file's time at edit time `t`.
+    pub fn own_time(&self, t: f64) -> f64 {
+        self.stinger.start + t - self.span().0
+    }
+}
+
 /// What the LICENSES.md `text` says of file `name`: its licence, whom to
 /// credit and where it came from, as one line; none without a line.
 pub fn licence_of(text: &str, name: &str) -> Option<String> {

@@ -141,6 +141,12 @@ pub(crate) fn describe_lines(p: &Project) -> Vec<String> {
             println(format!("    marker {:.2} s (clip) at {:.2} s{}", m.t, at + c.edit_at(m.t), if m.note.is_empty() { String::new() } else { format!("  «{}»", m.note) }));
         }
     }
+    // A stinger its cuts outgrew (trimmed, moved) since it was put on.
+    for st in p.stingers() {
+        if let Err(why) = &st.fits {
+            println(format!("  ⚠ cut #{}'s stinger no longer fits: {why}", st.cut));
+        }
+    }
     for w in SoundTrack::ALL {
         let track = p.track(w);
         if track.clips.is_empty() {

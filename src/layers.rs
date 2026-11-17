@@ -57,6 +57,8 @@ pub fn luma(c: [f64; 3]) -> f64 {
 pub enum Owner {
     /// An item on an overlay or text lane.
     Item(Id),
+    /// The stinger on the join before cut `Id` (gap 25d).
+    Stinger(Id),
 }
 
 /// Where a layer's pixels come from.
@@ -98,18 +100,44 @@ impl Layer {
     }
 }
 
-/// The layers at edit time `t` of `lanes` (lowest first): each item
+/// What can lie over an edit's picture: its shown lanes (lowest first)
+/// and its stingers. Built once by `of`, for the export, the previews
+/// and the player alike.
+#[derive(Default)]
+pub struct Over<'a> {
+    pub lanes: Vec<&'a Lane>,
+    pub stingers: Vec<crate::stinger::Placed>,
+}
+
+impl<'a> Over<'a> {
+    pub fn of(p: &'a crate::project::Project) -> Over<'a> {
+        Over { lanes: p.shown_lanes().collect(), stingers: p.stingers() }
+    }
+
+    /// Whether anything lies over the picture at edit time `t`.
+    pub fn any_at(&self, t: f64) -> bool {
+        self.stingers.iter().any(|s| s.at(t)) || self.lanes.iter().any(|l| l.at(t).is_some())
+    }
+}
+
+/// The layers at edit time `t`, lowest first: the stingers right over
+/// the picture (a title stays over a flash), then each lane's item
 /// showing there, a video at its own time.
-pub fn layers_at<'a>(lanes: impl IntoIterator<Item = &'a Lane>, t: f64) -> Vec<Layer> {
-    lanes
-        .into_iter()
-        .filter_map(|lane| lane.at(t).map(|(_, item)| item))
-        .map(|item| {
-            let source = if item.is_video() { Source::Video { file: item.input.clone(), at: item.local(t), dress: item.kind } } else { Source::Still(item.key()) };
-            let style = item.style.as_ref().map(|s| (s.spec(), item.local(t) as f32));
-            Layer { owner: Owner::Item(item.id), source, spots: crate::overlay::spots(item, t), style, blend: Blend::Normal }
-        })
-        .collect()
+pub fn layers_at(over: &Over, t: f64) -> Vec<Layer> {
+    let stingers = over.stingers.iter().filter(|s| s.at(t)).map(|s| Layer {
+        owner: Owner::Stinger(s.cut),
+        source: Source::Video { file: s.stinger.file.clone(), at: s.own_time(t), dress: None },
+        // The whole frame, as a picture fitted to it is.
+        spots: vec![(Spot::Placed(crate::overlay::Place::default()), Grade::default())],
+        style: None,
+        blend: s.stinger.blend,
+    });
+    let items = over.lanes.iter().filter_map(|lane| lane.at(t).map(|(_, item)| item)).map(|item| {
+        let source = if item.is_video() { Source::Video { file: item.input.clone(), at: item.local(t), dress: item.kind } } else { Source::Still(item.key()) };
+        let style = item.style.as_ref().map(|s| (s.spec(), item.local(t) as f32));
+        Layer { owner: Owner::Item(item.id), source, spots: crate::overlay::spots(item, t), style, blend: Blend::Normal }
+    });
+    stingers.chain(items).collect()
 }
 
 /// The video feeds layers want: each one's key and its own time.
@@ -142,7 +170,8 @@ mod tests {
     fn the_layers_at_a_time_are_the_items_showing_there_lowest_first() {
         let low = Lane { items: vec![item(1, "logo.png", 0.0, 0.0, 10.0)], ..Default::default() };
         let high = Lane { items: vec![item(2, "village.mp4", 4.0, 2.0, 6.0)], ..Default::default() };
-        let at = |t: f64| layers_at([&low, &high], t);
+        let over = Over { lanes: vec![&low, &high], stingers: vec![] };
+        let at = |t: f64| layers_at(&over, t);
         assert_eq!(at(1.0).len(), 1, "the video starts at 4 s");
         let both = at(5.0);
         assert_eq!(both.iter().map(|l| l.owner).collect::<Vec<_>>(), [Owner::Item(1), Owner::Item(2)]);
@@ -162,6 +191,19 @@ mod tests {
         // Black clear: black is clear, white is over.
         assert_eq!(Blend::BlackClear.over(black, 1.0, grey), grey);
         assert_eq!(Blend::BlackClear.over(white, 1.0, grey), white);
+    }
+
+    #[test]
+    fn a_stinger_lies_lowest_over_its_join_at_its_own_time() {
+        use crate::stinger::{Placed, Stinger};
+        let title = Lane { items: vec![item(1, "title.png", 0.0, 0.0, 60.0)], ..Default::default() };
+        let leak = Stinger { file: "leaks.mp4".into(), start: 10.0, end: 12.0, cut_at: 0.8, blend: Blend::Screen, level: 0.0 };
+        let over = Over { lanes: vec![&title], stingers: vec![Placed { cut: 5, join: 30.0, stinger: leak, fits: Ok(()) }] };
+        assert_eq!(layers_at(&over, 29.0).len(), 1, "it starts 0.8 s before the join");
+        let both = layers_at(&over, 30.0);
+        assert_eq!(both.iter().map(|l| l.owner).collect::<Vec<_>>(), [Owner::Stinger(5), Owner::Item(1)]);
+        assert_eq!((both[0].source.clone(), both[0].blend), (Source::Video { file: "leaks.mp4".into(), at: 10.8, dress: None }, Blend::Screen));
+        assert!(over.any_at(31.1) && layers_at(&over, 31.3).len() == 1, "it ends 1.2 s after");
     }
 
     #[test]

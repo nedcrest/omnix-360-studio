@@ -51,6 +51,8 @@ struct OverlayU {
     turn: [f32; 4],
     grade: [[f32; 4]; 5],
     show: [f32; 4],
+    /// Its blend (`layers::Blend`: 0 normal, 1 screen, 2 black clear).
+    mode: [f32; 4],
 }
 
 /// An overlay picture to draw over the view: where, graded how, and how far
@@ -65,6 +67,7 @@ pub struct OverlayDraw {
     pub black: f64,
     /// Its style look (gap 87, step 2d) at its own time.
     pub style: Option<(crate::transition::Spec, f32)>,
+    pub blend: crate::layers::Blend,
 }
 
 /// An overlay's picture with its style over it: the style pass's
@@ -85,6 +88,8 @@ struct OverlaySlot {
     styled: Option<StyledSlot>,
     bind_group: wgpu::BindGroup,
     picture: u64,
+    /// Screen goes through its own pipeline (its blend state).
+    screen: bool,
 }
 
 #[repr(C)]
@@ -353,6 +358,8 @@ pub struct Pipeline {
     mixing: usize,
     styled: [bool; 2],
     overlay: wgpu::RenderPipeline,
+    /// The same for screen-blended overlays.
+    overlay_screen: wgpu::RenderPipeline,
     overlay_layout: wgpu::BindGroupLayout,
     /// Kept between frames; the first `overlays` are drawn.
     overlay_slots: Vec<OverlaySlot>,
@@ -400,59 +407,7 @@ impl Pipeline {
             label: Some("stitch"),
             source: wgpu::ShaderSource::Wgsl(concat!(include_str!("shader.wgsl"), include_str!("grade.wgsl")).into()),
         });
-        let tex_entry = |binding| wgpu::BindGroupLayoutEntry {
-            binding,
-            visibility: wgpu::ShaderStages::FRAGMENT,
-            ty: wgpu::BindingType::Texture {
-                sample_type: wgpu::TextureSampleType::Float { filterable: binding < 6 },
-                view_dimension: wgpu::TextureViewDimension::D2,
-                multisampled: false,
-            },
-            count: None,
-        };
-        let deep_entry = |binding| wgpu::BindGroupLayoutEntry {
-            binding,
-            visibility: wgpu::ShaderStages::FRAGMENT,
-            ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Uint, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false },
-            count: None,
-        };
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: None,
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                    count: None,
-                },
-                tex_entry(2),
-                tex_entry(3),
-                tex_entry(4),
-                tex_entry(5),
-                tex_entry(6),
-                tex_entry(7),
-                deep_entry(8),
-                deep_entry(9),
-                deep_entry(10),
-                deep_entry(11),
-                wgpu::BindGroupLayoutEntry {
-                    binding: 12,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D3, multisampled: false },
-                    count: None,
-                },
-            ],
-        });
+        let layout = stitch_layout(device);
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: None,
             bind_group_layouts: &[&layout],
@@ -503,9 +458,10 @@ impl Pipeline {
             let bind_group = bind(device, &layout, &uniforms, &sampler, &slots, &deep, &masks, &lut);
             Layer { uniforms, slots, deep, masks, lut, lut_id: None, bind_group, lens_u: [LensU::zeroed(); 2], rig_id: 0, shown_id: 0 }
         });
-        let (overlay, overlay_layout) = overlay_pipeline(device, format);
+        let (overlay, overlay_layout) = overlay_pipeline(device, format, false);
+        let (overlay_screen, _) = overlay_pipeline(device, format, true);
         let transition = Transition::new(device, format);
-        Pipeline { pipeline, layout, sampler, srgb: format.is_srgb(), format, layers, transition, mixing: 0, styled: [false; 2], overlay, overlay_layout, overlay_slots: Vec::new(), overlays: 0, dither: None, scope_buffer: None, scope_read: Default::default(), scope_tap: false }
+        Pipeline { pipeline, layout, sampler, srgb: format.is_srgb(), format, layers, transition, mixing: 0, styled: [false; 2], overlay, overlay_screen, overlay_layout, overlay_slots: Vec::new(), overlays: 0, dither: None, scope_buffer: None, scope_read: Default::default(), scope_tap: false }
     }
 
     /// Gets `overlays` ready to draw over the view (`size` pixels at
@@ -524,7 +480,7 @@ impl Pipeline {
                 let texture = plane(device, 1, 1, wgpu::TextureFormat::Rgba8Unorm);
                 let order = plane(device, 1, 1, wgpu::TextureFormat::R8Unorm);
                 let bind_group = bind_overlay(device, &self.overlay_layout, &uniforms, &self.sampler, &texture, &order);
-                self.overlay_slots.push(OverlaySlot { uniforms, texture, order, styled: None, bind_group, picture: 0 });
+                self.overlay_slots.push(OverlaySlot { uniforms, texture, order, styled: None, bind_group, picture: 0, screen: false });
             }
             // The style pass reads the picture as it is: display values, not
             // light, whatever the target.
@@ -571,7 +527,9 @@ impl Pipeline {
                 turn: [f(c), f(s), f(d.grade.opacity), if shade.is_neutral() { 0.0 } else { 1.0 }],
                 grade: shade.uniforms(),
                 show: [f(reach[0]), f(reach[1]), f(d.grade.reveal), pic.order.is_some() as u8 as f32],
+                mode: [d.blend as u8 as f32, 0.0, 0.0, 0.0],
             };
+            slot.screen = d.blend == crate::layers::Blend::Screen;
             queue.write_buffer(&slot.uniforms, 0, bytemuck::bytes_of(&u));
         }
     }
@@ -811,8 +769,8 @@ impl Pipeline {
         }
         pass.draw(0..3, 0..1);
         if self.overlays > 0 {
-            pass.set_pipeline(&self.overlay);
             for slot in &self.overlay_slots[..self.overlays] {
+                pass.set_pipeline(if slot.screen { &self.overlay_screen } else { &self.overlay });
                 pass.set_bind_group(0, &slot.bind_group, &[]);
                 pass.draw(0..4, 0..1);
             }
@@ -1093,7 +1051,67 @@ fn bind_transition(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, unifor
     })
 }
 
-fn overlay_pipeline(device: &wgpu::Device, format: wgpu::TextureFormat) -> (wgpu::RenderPipeline, wgpu::BindGroupLayout) {
+/// The stitch pass's bindings: its uniforms, the sampler, the lens and
+/// picture planes (8-bit, then the deep ones), the masks and the LUT.
+fn stitch_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    let tex_entry = |binding| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: binding < 6 },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        count: None,
+    };
+    let deep_entry = |binding| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Uint, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false },
+        count: None,
+    };
+device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: None,
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+            tex_entry(2),
+            tex_entry(3),
+            tex_entry(4),
+            tex_entry(5),
+            tex_entry(6),
+            tex_entry(7),
+            deep_entry(8),
+            deep_entry(9),
+            deep_entry(10),
+            deep_entry(11),
+            wgpu::BindGroupLayoutEntry {
+                binding: 12,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D3, multisampled: false },
+                count: None,
+            },
+        ],
+    })
+}
+
+/// `screen`: blended as `layers::Blend::Screen` (what's drawn plus the
+/// picture, less their product), else premultiplied over.
+fn overlay_pipeline(device: &wgpu::Device, format: wgpu::TextureFormat, screen: bool) -> (wgpu::RenderPipeline, wgpu::BindGroupLayout) {
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("overlay"),
         source: wgpu::ShaderSource::Wgsl(concat!(include_str!("overlay.wgsl"), include_str!("grade.wgsl")).into()),
@@ -1124,6 +1142,7 @@ fn overlay_pipeline(device: &wgpu::Device, format: wgpu::TextureFormat) -> (wgpu
     });
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[&layout], push_constant_ranges: &[] });
     let over = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add };
+    let colour = if screen { wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::OneMinusSrc, operation: wgpu::BlendOperation::Add } } else { over };
     let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("overlay"),
         layout: Some(&pipeline_layout),
@@ -1135,7 +1154,7 @@ fn overlay_pipeline(device: &wgpu::Device, format: wgpu::TextureFormat) -> (wgpu
             module: &shader,
             entry_point: Some("ofs"),
             compilation_options: Default::default(),
-            targets: &[Some(wgpu::ColorTargetState { format, blend: Some(wgpu::BlendState { color: over, alpha: over }), write_mask: wgpu::ColorWrites::ALL })],
+            targets: &[Some(wgpu::ColorTargetState { format, blend: Some(wgpu::BlendState { color: colour, alpha: over }), write_mask: wgpu::ColorWrites::ALL })],
         }),
         multiview: None,
         cache: None,

@@ -10,31 +10,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-/// How a stinger's picture lies over the edit's.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema, clap::ValueEnum)]
-#[serde(rename_all = "snake_case")]
-pub enum Blend {
-    /// Lightens only: black leaves the picture as it is (light leaks,
-    /// flashes, most stinger packs shot on black).
-    #[default]
-    Screen,
-    /// Over the picture, its dark parts clear (by brightness).
-    BlackClear,
-    /// Over the picture by its own transparency (a file with alpha).
-    Alpha,
-}
-
-impl Blend {
-    pub const ALL: [Blend; 3] = [Blend::Screen, Blend::BlackClear, Blend::Alpha];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Blend::Screen => "screen",
-            Blend::BlackClear => "black clear",
-            Blend::Alpha => "alpha",
-        }
-    }
-}
+pub use crate::layers::Blend;
 
 /// A stinger on a join: a span of a video file, where in it the edit
 /// switches, how it's blended and how loud its sound is.
@@ -46,11 +22,16 @@ pub struct Stinger {
     pub end: f64,
     /// The cut point: seconds from `start` at which the edit switches.
     pub cut_at: f64,
-    #[serde(default)]
+    /// Screen when not said: most stinger packs are shot on black.
+    #[serde(default = "screen")]
     pub blend: Blend,
     /// Its sound's level, dB (0: as it is).
     #[serde(default)]
     pub level: f64,
+}
+
+fn screen() -> Blend {
+    Blend::Screen
 }
 
 /// A stinger's sound level's range, dB.

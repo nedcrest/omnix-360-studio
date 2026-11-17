@@ -778,18 +778,57 @@ mod tests {
         assert!(s.pixels > 0 && s.white - s.black <= 2 && s.black > 90 && s.white < 140, "{} {}", s.black, s.white);
     }
 
-    /// The player's overlay pass draws what `overlay::composite` does.
-    #[test]
-    fn gpu_overlays_match_the_cpu() {
-        let Some(mut gpu) = test_gpu(false) else { return };
-        let (w, h) = (320, 180);
-        // A mid-grey ordinary video frame (limited-range NV12).
+    /// A mid-grey ordinary video frame (limited-range NV12) under the
+    /// overlays, `w` by `h`; overlays drawn over it by the GPU, read back.
+    fn overlay_bench((w, h): (usize, usize)) -> impl FnMut(&mut Gpu, &[gpu::OverlayDraw]) -> stitch::Frame {
         let mut data = vec![126u8; w * h];
         data.extend(vec![128u8; w * h / 2]);
         let frame = Frame { pts: 0.0, layout: source::Layout::PerTrack, pictures: vec![source::Picture { width: w as u32, height: h as u32, deep: false, data }] };
         let shown = Shown::new(frame, SeamFix::default());
         let rig = Rig::flat(0, crate::hdr::Hdr::None);
         let camera = crate::view::View::home(crate::view::Projection::Perspective).camera();
+        move |gpu: &mut Gpu, overlays: &[gpu::OverlayDraw]| {
+            gpu.size = (0, 0);
+            gpu.targets = vec![gpu.make_target(w, h)];
+            gpu.stitcher.prepare_frame(&gpu.device, &gpu.queue, &rig, &shown, &camera, &[stitch::IDENTITY], [w as f32, h as f32], [0.0, 0.0]);
+            gpu.stitcher.prepare_overlays(&gpu.device, &gpu.queue, overlays, [w as f32, h as f32], [0.0, 0.0], [w as f32, h as f32]);
+            draw_and_read(gpu, (w, h))
+        }
+    }
+
+    /// Each blend (the layers refactor, R2) as `overlay::composite` does
+    /// it: a picture over grey whose left half is bright and right dark,
+    /// faded a little.
+    #[test]
+    fn gpu_overlay_blends_match_the_cpu() {
+        let Some(mut gpu) = test_gpu(false) else { return };
+        let (w, h) = (320, 180);
+        let mut bench = overlay_bench((w, h));
+        let place = Place { x: 0.4, y: 0.6, size: 0.5, rotation: 20.0 };
+        let mut rgba = Vec::new();
+        for _ in 0..8 {
+            for x in 0..16u8 {
+                rgba.extend(if x < 8 { [240, 200, 120, 255] } else { [40, 20, 10, 255] });
+            }
+        }
+        let leak = Arc::new(overlay::Picture { width: 16, height: 8, rgba, natural: None, order: None });
+        let half = crate::grade::Grade { opacity: 0.7, ..Default::default() };
+        for blend in crate::layers::Blend::ALL {
+            let mut want = bench(&mut gpu, &[]);
+            let got = bench(&mut gpu, &[gpu::OverlayDraw { id: 7, picture: leak.clone(), spot: crate::overlay::Spot::Placed(place), grade: half, black: 0.1, style: None, blend }]);
+            overlay::composite(&mut want, &leak, &Quad::new(&place, &leak, (w, h)), &half, 0.1, blend);
+            let diff: Vec<i32> = want.rgb.iter().zip(&got.rgb).map(|(a, b)| (*a as i32 - *b as i32).abs()).collect();
+            let (big, mean) = (diff.iter().filter(|&&d| d > 8).count(), diff.iter().sum::<i32>() as f64 / diff.len() as f64);
+            assert!(mean < 0.3 && big < 80, "{}: mean {mean}, {big} off", blend.name());
+        }
+    }
+
+    /// The player's overlay pass draws what `overlay::composite` does.
+    #[test]
+    fn gpu_overlays_match_the_cpu() {
+        let Some(mut gpu) = test_gpu(false) else { return };
+        let (w, h) = (320, 180);
+        let mut bench = overlay_bench((w, h));
         // A 4×2 picture: opaque red left, half-transparent green right.
         let mut rgba = Vec::new();
         for _ in 0..2 {
@@ -798,17 +837,11 @@ mod tests {
         let picture = Arc::new(overlay::Picture { width: 4, height: 2, rgba, natural: None, order: None });
         let place = Place { x: 0.4, y: 0.6, size: 0.5, rotation: 20.0 };
         let grade = crate::grade::Grade { opacity: 0.8, saturation: -0.5, ..Default::default() };
-        let draw = gpu::OverlayDraw { id: 1, picture: picture.clone(), spot: crate::overlay::Spot::Placed(place), grade, black: 0.25, style: None };
-        let mut render = |overlays: &[gpu::OverlayDraw]| {
-            gpu.size = (0, 0);
-            gpu.targets = vec![gpu.make_target(w, h)];
-            gpu.stitcher.prepare_frame(&gpu.device, &gpu.queue, &rig, &shown, &camera, &[stitch::IDENTITY], [w as f32, h as f32], [0.0, 0.0]);
-            gpu.stitcher.prepare_overlays(&gpu.device, &gpu.queue, overlays, [w as f32, h as f32], [0.0, 0.0], [w as f32, h as f32]);
-            draw_and_read(&mut gpu, (w, h))
-        };
+        let draw = gpu::OverlayDraw { id: 1, picture: picture.clone(), spot: crate::overlay::Spot::Placed(place), grade, black: 0.25, style: None, blend: Default::default() };
+        let mut render = |overlays: &[gpu::OverlayDraw]| bench(&mut gpu, overlays);
         let mut want = render(&[]);
         let got = render(&[draw]);
-        overlay::composite(&mut want, &picture, &Quad::new(&place, &picture, (w, h)), &grade, 0.25);
+        overlay::composite(&mut want, &picture, &Quad::new(&place, &picture, (w, h)), &grade, 0.25, Default::default());
         let diff: Vec<i32> = want.rgb.iter().zip(&got.rgb).map(|(a, b)| (*a as i32 - *b as i32).abs()).collect();
         let big = diff.iter().filter(|&&d| d > 8).count();
         let mean = diff.iter().sum::<i32>() as f64 / diff.len() as f64;
@@ -820,11 +853,11 @@ mod tests {
         let (bars, _) = item.picture(0, h).unwrap();
         let bars = Arc::new(bars);
         let spots = overlay::spots(&item, 0.5);
-        let draws: Vec<gpu::OverlayDraw> = spots.iter().map(|&(spot, grade)| gpu::OverlayDraw { id: 2, picture: bars.clone(), spot, grade, black: 0.0, style: None }).collect();
+        let draws: Vec<gpu::OverlayDraw> = spots.iter().map(|&(spot, grade)| gpu::OverlayDraw { id: 2, picture: bars.clone(), spot, grade, black: 0.0, style: None, blend: Default::default() }).collect();
         let mut want = render(&[]);
         let got = render(&draws);
         for (spot, grade) in &spots {
-            overlay::composite(&mut want, &bars, &spot.quad(&bars, (w, h)), grade, 0.0);
+            overlay::composite(&mut want, &bars, &spot.quad(&bars, (w, h)), grade, 0.0, Default::default());
         }
         let big = want.rgb.iter().zip(&got.rgb).filter(|(a, b)| a.abs_diff(**b) > 8).count();
         assert!(big < 4 * w, "bars: {big} values off");
@@ -851,10 +884,10 @@ mod tests {
         ];
         for (id, pic, grade, style) in cases {
             let mut want = render(&[]);
-            let got = render(&[gpu::OverlayDraw { id, picture: pic.clone(), spot: crate::overlay::Spot::Placed(place), grade, black: 0.0, style }]);
+            let got = render(&[gpu::OverlayDraw { id, picture: pic.clone(), spot: crate::overlay::Spot::Placed(place), grade, black: 0.0, style, blend: Default::default() }]);
             let styled = style.map(|(spec, t)| pic.styled(&spec, t));
             let pic = styled.map_or(pic, Arc::new);
-            overlay::composite(&mut want, &pic, &Quad::new(&place, &pic, (w, h)), &grade, 0.0);
+            overlay::composite(&mut want, &pic, &Quad::new(&place, &pic, (w, h)), &grade, 0.0, Default::default());
             let diff: Vec<i32> = want.rgb.iter().zip(&got.rgb).map(|(a, b)| (*a as i32 - *b as i32).abs()).collect();
             let (big, mean) = (diff.iter().filter(|&&d| d > 8).count(), diff.iter().sum::<i32>() as f64 / diff.len() as f64);
             assert!(mean < 0.3 && big < 80, "picture {id}: mean {mean}, {big} off");

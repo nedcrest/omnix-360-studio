@@ -181,7 +181,7 @@ FILE's span --from..--to saved as the template NAME, the edit switching --cut-at
 | `--from <FROM>` |  |
 | `--to <TO>` |  |
 | `--cut-at <CUT_AT>` | Seconds from --from where the edit switches under it |
-| `--blend <BLEND>` | (default: screen) (one of: screen, black-clear, alpha) |
+| `--blend <BLEND>` | (default: screen) (one of: normal, screen, black-clear) |
 | `--level <LEVEL>` | Its sound's level, dB (default: 0) |
 
 ## `omnix looks`

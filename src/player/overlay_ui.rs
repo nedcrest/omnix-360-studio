@@ -89,8 +89,8 @@ impl App {
                     Source::Still(key) => self.overlay_pictures.get(key)?.clone()?,
                     Source::Video { .. } => videos.get(&layer.feed()?)?.clone(),
                 };
-                let style = layer.style;
-                Some(layer.spots.into_iter().map(move |(spot, grade)| gpu::OverlayDraw { id, picture: picture.clone(), spot, grade, black, style }))
+                let (style, blend) = (layer.style, layer.blend);
+                Some(layer.spots.into_iter().map(move |(spot, grade)| gpu::OverlayDraw { id, picture: picture.clone(), spot, grade, black, style, blend }))
             })
             .flatten()
             .collect()

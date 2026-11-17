@@ -609,9 +609,10 @@ impl Quad {
 }
 
 /// Draws `picture` over `frame` as `quad`, graded by `grade` (its opacity
-/// its see-through, the vignette across the item, its blur and reveal)
-/// and faded to black by `black`, as the main picture under it is.
-pub fn composite(frame: &mut Frame, picture: &Picture, quad: &Quad, grade: &Grade, black: f64) {
+/// its see-through, the vignette across the item, its blur and reveal),
+/// faded to black by `black`, as the main picture under it is, and lying
+/// over it as `blend` says (`layers::Blend::over`).
+pub fn composite(frame: &mut Frame, picture: &Picture, quad: &Quad, grade: &Grade, black: f64, blend: crate::layers::Blend) {
     let (w, h) = (frame.width, frame.height);
     let (x0, y0, x1, y1) = quad.bounds((w, h));
     if x0 >= x1 || y0 >= y1 {
@@ -639,15 +640,20 @@ pub fn composite(frame: &mut Frame, picture: &Picture, quad: &Quad, grade: &Grad
             // Graded as a picture of its own: straight colour.
             let straight = [p[0], p[1], p[2]].map(|c| c / p[3].max(1e-9));
             let c = if neutral { straight } else { shade.apply(straight, [u, v], aspect) };
-            let over = |k: usize, under: f64| c[k] * (1.0 - black) * a + under * (1.0 - a);
-            for k in 0..3 {
-                if deep {
-                    let i = (x * 3 + k) * 2;
-                    let under = u16::from_le_bytes([row[i], row[i + 1]]) as f64 / 65535.0;
-                    row[i..i + 2].copy_from_slice(&((over(k, under) * 65535.0).round().clamp(0.0, 65535.0) as u16).to_le_bytes());
-                } else {
-                    let i = x * 3 + k;
-                    row[i] = (over(k, row[i] as f64 / 255.0) * 255.0).round().clamp(0.0, 255.0) as u8;
+            // Black clear goes by the brightness before the fade to black.
+            let a = if blend == crate::layers::Blend::BlackClear { a * crate::layers::luma(c) } else { a };
+            let blend = if blend == crate::layers::Blend::BlackClear { crate::layers::Blend::Normal } else { blend };
+            let c = c.map(|v| v * (1.0 - black));
+            if deep {
+                let at = |k: usize| x * 6 + k * 2;
+                let under = [0, 1, 2].map(|k| u16::from_le_bytes([row[at(k)], row[at(k) + 1]]) as f64 / 65535.0);
+                for (k, v) in blend.over(c, a, under).into_iter().enumerate() {
+                    row[at(k)..at(k) + 2].copy_from_slice(&((v * 65535.0).round().clamp(0.0, 65535.0) as u16).to_le_bytes());
+                }
+            } else {
+                let under = [0, 1, 2].map(|k| row[x * 3 + k] as f64 / 255.0);
+                for (k, v) in blend.over(c, a, under).into_iter().enumerate() {
+                    row[x * 3 + k] = (v * 255.0).round().clamp(0.0, 255.0) as u8;
                 }
             }
         }
@@ -730,7 +736,7 @@ impl<'a> Overlays<'a> {
             let styled = layer.style.as_ref().map(|(spec, at)| picture.styled(spec, *at));
             let picture = styled.as_ref().unwrap_or(&picture);
             for (spot, grade) in &layer.spots {
-                composite(frame, picture, &spot.quad(picture, (frame.width, frame.height)), grade, black);
+                composite(frame, picture, &spot.quad(picture, (frame.width, frame.height)), grade, black, layer.blend);
             }
         }
     }
@@ -889,14 +895,14 @@ mod tests {
         let picture = Picture { width: 2, height: 2, rgba: [128u8, 128, 128, 128].repeat(4), natural: None, order: None };
         let mut frame = Frame { width: 4, height: 4, rgb: vec![100; 48], deep: false };
         let quad = Quad::new(&Place::default(), &picture, (4, 4));
-        composite(&mut frame, &picture, &quad, &Grade::default(), 0.0);
+        composite(&mut frame, &picture, &quad, &Grade::default(), 0.0, crate::layers::Blend::Normal);
         assert!((frame.rgb[5 * 3] as i32 - 178).abs() <= 1, "{}", frame.rgb[5 * 3]);
         let mut frame = Frame { width: 4, height: 4, rgb: vec![100; 48], deep: false };
-        composite(&mut frame, &picture, &quad, &Grade { opacity: 0.0, ..Default::default() }, 0.0);
+        composite(&mut frame, &picture, &quad, &Grade { opacity: 0.0, ..Default::default() }, 0.0, crate::layers::Blend::Normal);
         assert_eq!(frame.rgb[5 * 3], 100);
         // The same over a 16-bit frame (a 10-bit export).
         let mut frame = Frame { width: 4, height: 4, rgb: (100u16 * 257).to_le_bytes().repeat(48), deep: true };
-        composite(&mut frame, &picture, &quad, &Grade::default(), 0.0);
+        composite(&mut frame, &picture, &quad, &Grade::default(), 0.0, crate::layers::Blend::Normal);
         let v = u16::from_le_bytes([frame.rgb[30], frame.rgb[31]]) as f64 / 257.0;
         assert!((v - 178.0).abs() <= 1.0, "{v}");
     }

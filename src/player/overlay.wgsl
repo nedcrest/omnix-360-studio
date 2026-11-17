@@ -16,6 +16,8 @@ struct Overlay {
     // The blur's reach across and down (`overlay::blur_reach`), the
     // reveal, 1 if `order` holds its letters' order.
     show: vec4f,
+    // Its blend: 0 normal, 1 screen (its own pipeline), 2 black clear.
+    mode: vec4f,
 }
 
 @group(0) @binding(0) var<uniform> o: Overlay;
@@ -79,13 +81,18 @@ fn ovs(@builtin(vertex_index) i: u32) -> Out {
 @fragment
 fn ofs(v: Out) -> @location(0) vec4f {
     let p = blurred(v.uv);
-    let a = p.a * o.turn.z * revealed(v.uv);
+    var a = p.a * o.turn.z * revealed(v.uv);
     if a <= 0.0 {
         discard;
     }
     var c = p.rgb / max(p.a, 1e-6);
     if o.turn.w > 0.5 {
         c = grade_by(o.grade[0], o.grade[1], o.grade[2], o.grade[3], o.grade[4], c, v.uv * 2.0 - vec2f(1.0), o.quad.z / o.quad.w);
+    }
+    // Black clear: as strong as it is bright (`layers::luma`), before the
+    // fade to black.
+    if o.mode.x > 1.5 {
+        a = a * dot(c, vec3f(0.2126, 0.7152, 0.0722));
     }
     c = c * (1.0 - o.dest.w);
     if o.dest.z > 0.5 {

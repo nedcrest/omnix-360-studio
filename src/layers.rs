@@ -9,6 +9,48 @@ use crate::overlay::{Lane, Spot};
 use crate::project::Id;
 use std::path::PathBuf;
 
+/// How a layer lies over what's under it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, schemars::JsonSchema, clap::ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub enum Blend {
+    /// Over it by its own transparency.
+    #[default]
+    Normal,
+    /// Lightens only: black leaves what's under it as it is (light leaks,
+    /// flashes; most stinger packs are shot on black).
+    Screen,
+    /// Over it, its dark parts clear by their brightness.
+    BlackClear,
+}
+
+impl Blend {
+    pub const ALL: [Blend; 3] = [Blend::Normal, Blend::Screen, Blend::BlackClear];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Blend::Normal => "normal",
+            Blend::Screen => "screen",
+            Blend::BlackClear => "black clear",
+        }
+    }
+
+    /// The layer's colour `c` (straight, 0..1) with strength `a` over
+    /// `under`: the one rule `overlay::composite` keeps and `overlay.wgsl`
+    /// follows. Black clear's strength is `a` times `c`'s brightness.
+    pub fn over(self, c: [f64; 3], a: f64, under: [f64; 3]) -> [f64; 3] {
+        match self {
+            Blend::Normal => [0, 1, 2].map(|k| c[k] * a + under[k] * (1.0 - a)),
+            Blend::Screen => [0, 1, 2].map(|k| under[k] + c[k] * a * (1.0 - under[k])),
+            Blend::BlackClear => Blend::Normal.over(c, a * luma(c), under),
+        }
+    }
+}
+
+/// A colour's brightness (Rec. 709 weights), as `overlay.wgsl` has it.
+pub fn luma(c: [f64; 3]) -> f64 {
+    0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+}
+
 /// Whose layer it is: what made it, so its pixels (a still loaded, a
 /// video's feed) are kept for it while it shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -43,6 +85,7 @@ pub struct Layer {
     pub source: Source,
     pub spots: Vec<(Spot, Grade)>,
     pub style: Option<(crate::transition::Spec, f32)>,
+    pub blend: Blend,
 }
 
 impl Layer {
@@ -64,7 +107,7 @@ pub fn layers_at<'a>(lanes: impl IntoIterator<Item = &'a Lane>, t: f64) -> Vec<L
         .map(|item| {
             let source = if item.is_video() { Source::Video { file: item.input.clone(), at: item.local(t), dress: item.kind } } else { Source::Still(item.key()) };
             let style = item.style.as_ref().map(|s| (s.spec(), item.local(t) as f32));
-            Layer { owner: Owner::Item(item.id), source, spots: crate::overlay::spots(item, t), style }
+            Layer { owner: Owner::Item(item.id), source, spots: crate::overlay::spots(item, t), style, blend: Blend::Normal }
         })
         .collect()
 }
@@ -107,6 +150,18 @@ mod tests {
         // The video at its own time: 1 s in from its start at 2 s.
         assert_eq!(both[1].source, Source::Video { file: "village.mp4".into(), at: 3.0, dress: None });
         assert_eq!(feeds_wanted(&both), [(FeedKey { owner: Owner::Item(2), file: "village.mp4".into(), dress: None }, 3.0)]);
+    }
+
+    #[test]
+    fn each_blend_lies_over_as_it_says() {
+        let (white, grey, black) = ([1.0; 3], [0.5; 3], [0.0; 3]);
+        assert_eq!(Blend::Normal.over(white, 0.5, black), [0.5; 3]);
+        // Screen: black adds nothing; white over grey at full strength is white.
+        assert_eq!(Blend::Screen.over(black, 1.0, grey), grey);
+        assert_eq!(Blend::Screen.over(white, 1.0, grey), white);
+        // Black clear: black is clear, white is over.
+        assert_eq!(Blend::BlackClear.over(black, 1.0, grey), grey);
+        assert_eq!(Blend::BlackClear.over(white, 1.0, grey), white);
     }
 
     #[test]

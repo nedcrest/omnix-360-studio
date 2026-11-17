@@ -1501,10 +1501,9 @@ server over them lets any agent (Claude Desktop, Claude Code, others)
 read an edit, change it by ops, export it, without being told the
 command line first.
 
-The user has a Python MCP server of his own as a pattern
-(`~/dh_dev/mcp-codebase`: the official SDK, stdio, a module per tool,
-loaded lazily); it's a work project, so only its shape is taken, no
-code. Proposed: in Rust, as `omnix mcp` (and `dailix mcp`) in the same
+The user has a Python MCP server from other work as a pattern (the
+official SDK, stdio, a module per tool, loaded lazily); only its shape
+is taken, no code. Proposed: in Rust, as `omnix mcp` (and `dailix mcp`) in the same
 binary, so a user installs nothing more; tools mapped one-to-one onto
 the ops and their schemas; a test that drives a project through it.
 To weigh before building: the Rust MCP crate (rmcp) or a small JSON-RPC

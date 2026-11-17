@@ -2229,7 +2229,7 @@ The user: there's no path worked out for what happens after the raw
 files land in TMP, so that they gather into a trip of their own, a day,
 and so on. He sees it as a simple sorter with playback of the videos
 picked: under each one a trip is chosen, and each can get a part of the
-trip of its own — a day, or a name («rides on Kos»: only the scooter
+trip of its own — a day, or a name («island rides»: only the scooter
 videos, from all the days).
 
 What there is: `dailix/docs/INGEST.md` (gap 74) copies cards and phones
@@ -2244,7 +2244,7 @@ To work out with him before building:
   (an existing one or a new one) and the part. Keys to go through them
   quickly (next, same trip as the last).
 - **Parts of a trip**: days, as now (from the filming date), plus named
-  parts across days (a «collection»: «rides on Kos»). A clip in a
+  parts across days (a «collection»: «island rides»). A clip in a
   collection still belongs to its day; a collection is a list, not a
   folder, so nothing is copied twice. Where it lives (the trip's
   project file) and how Dailix and Omnix show it (a filter in the

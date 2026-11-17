@@ -295,15 +295,16 @@ fn overlay_video(input: &std::path::Path) -> Result<(), OpError> {
     if !dailix_sheet::footage::is_video(input) {
         return Err(OpError::Invalid(format!("{} isn't a video", input.display())));
     }
-    if input.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_lowercase().as_str(), "osv" | "insv")) {
+    if dailix_sheet::footage::is_360(input) {
         return Err(OpError::Invalid(format!("{} is a 360 clip: only an ordinary video lies over the picture", input.display())));
     }
     Ok(())
 }
 
-/// `LiftCut`: the cut off the picture, its span onto the overlay lane
-/// where it started.
-fn lift_cut(p: &mut Project, cut: Id, lane: usize) -> Result<Outcome, OpError> {
+/// Whether cut `cut` can be lifted onto the overlay lane, and where it
+/// is: an ordinary video at normal speed, not the last (the op and the
+/// cut's menu ask the same).
+pub fn liftable(p: &Project, cut: Id) -> Result<usize, OpError> {
     let i = p.cut_index(cut).ok_or_else(|| OpError::NotFound(format!("cut #{cut}")))?;
     let c = &p.cuts[i];
     overlay_video(&c.input)?;
@@ -315,6 +316,14 @@ fn lift_cut(p: &mut Project, cut: Id, lane: usize) -> Result<Outcome, OpError> {
     if i + 1 == p.cuts.len() {
         return Err(OpError::Invalid(format!("cut #{cut} is the edit's last: there'd be no picture under it")));
     }
+    Ok(i)
+}
+
+/// `LiftCut`: the cut off the picture, its span onto the overlay lane
+/// where it started.
+fn lift_cut(p: &mut Project, cut: Id, lane: usize) -> Result<Outcome, OpError> {
+    let i = liftable(p, cut)?;
+    let c = &p.cuts[i];
     reachable(p, Track::Overlay, lane)?;
     let (input, span, at) = (c.input.clone(), (c.start, c.end), crate::project::offsets(&p.cuts)[i].max(0.0));
     // As a cut deleted: the sync-locked lanes and the groups close up with

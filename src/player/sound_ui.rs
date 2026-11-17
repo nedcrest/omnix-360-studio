@@ -436,9 +436,8 @@ impl App {
             first.push(item(format!("Join the pieces back ({})", self.edit.pieces(i).len()), Message::JoinPieces(i)));
         }
         first.push(item("Info".into(), Message::Info(super::info::Of::Cut(i))));
-        // Over the picture instead (gap 4): an ordinary video, not the last
-        // (the op says why).
-        if i + 1 < self.edit.cuts.len() && self.library.iter().any(|m| m.input == c.input && m.flat.is_some()) {
+        // Over the picture instead (gap 4), where the op would take it.
+        if crate::model::ops::items::liftable(&self.edit, c.id).is_ok() {
             first.push(item("Lift onto the overlay lane".into(), Message::LiftCut(i)));
         }
         push_group(items, rows, "", first, 0);

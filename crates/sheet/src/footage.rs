@@ -101,6 +101,14 @@ pub const VIDEO_EXT: &[&str] = &["mp4", "mov", "mkv", "m4v", "avi", "mts", "webm
 pub const SOUND_EXT: &[&str] = &["mp3", "flac", "wav", "m4a", "aac", "ogg", "opus", "wma"];
 pub const PICTURE_EXT: &[&str] = &["png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff"];
 
+/// A 360 camera's own files: their tracks are its lenses, not a picture.
+pub const SPHERE_EXT: &[&str] = &["osv", "insv"];
+
+/// Whether `path` is a 360 camera's own file (in any capitals).
+pub fn is_360(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| SPHERE_EXT.contains(&e.to_lowercase().as_str()))
+}
+
 /// Whether `path` ends as a video does (in any capitals).
 pub fn is_video(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| VIDEO_EXT.contains(&e.to_lowercase().as_str()))

@@ -1537,6 +1537,23 @@ was filmed (its name's date, else the file's), with a sidecar; the
 originals only read. The rest of ingest (cards, phones, analysis,
 proxies) stays gap 74.
 
+### 123. Promoting Omnix and Dailix once AI editing works — later (user, 2026-11-17)
+
+Not now: when the editor is whole (the 95 % rule) and an AI can edit
+with it (milestone «ШІ-монтаж»: auto-edit, gap 121's MCP server), then
+show it. What would carry it: footage from a DJI Osmo 360 edited on
+Linux (DJI's own app isn't there); from card to film (Dailix's TMP
+sorter, archive, contact sheet, Omnix); an editor an AI drives through
+checked operations. Where: owners of 360 cameras (r/dji, r/Insta360),
+Linux news sites (It's FOSS, OMG! Ubuntu, Linux Uprising), r/linux,
+r/opensource, Show HN, r/rust and This Week in Rust, iced's showcase;
+Flathub (the biggest door), AppImageHub, AUR. Before it: a hero GIF and
+one line of who it's for at the README's top, an honest «does / doesn't
+yet», issue templates, a 2-3 minute demo from the Tutorial trip's clips,
+a word to rOsmo360's author; no «DJI» in names or logos. Posts are the
+user's to make; drafts, the Flatpak manifest and the PKGBUILD can be
+prepared.
+
 ### 122. Dailix's B-roll segments as a bin section in Omnix — small (user, 2026-11-17)
 
 Asked while sketching gap 4's video overlays: segments marked with the

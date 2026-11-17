@@ -11,6 +11,7 @@
 
 pub mod footage;
 pub mod layout;
+pub mod licences;
 pub mod marking;
 pub mod ops;
 pub mod parts;

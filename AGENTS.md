@@ -29,13 +29,13 @@ Everything that draws a picture exists twice: a GPU version (the player, and GPU
 | `grade.rs` `Grade::apply` | `grade` in `shader.wgsl`, `grade_by` in `player/grade.wgsl` (shared with `overlay.wgsl`) |
 | `hdr.rs` `to_sdr` | `hdr_to_sdr` |
 | `lut.rs` `Lut::blend` | `apply_lut` |
-| `overlay.rs` `composite` | `player/overlay.wgsl` |
+| `overlay.rs` `composite` (with `layers::Blend::over`) | `player/overlay.wgsl` (screen through its own pipeline) |
 | `pipeline.rs` `encode` (frame times, attitude, readout steps, last-frame padding) | `player/render.rs` `encode` |
 | `transition.rs` `colour` (a join's look, an edge look; `blend` in the export's `dissolve.rs`) | `player/transition.wgsl` |
 
 How to check:
 
-- The tests `gpu_hdr_matches_the_cpu`, `gpu_lut_matches_the_cpu`, `gpu_overlays_match_the_cpu`, `gpu_transitions_match_the_cpu`, `deep_render_keeps_ten_bits` and `dither_keeps_a_smooth_ramp` (in `player/render.rs`) render on the GPU and compare. Add one like them when you add something drawn.
+- The tests `gpu_hdr_matches_the_cpu`, `gpu_lut_matches_the_cpu`, `gpu_overlays_match_the_cpu`, `gpu_overlay_blends_match_the_cpu`, `gpu_transitions_match_the_cpu`, `deep_render_keeps_ten_bits` and `dither_keeps_a_smooth_ramp` (in `player/render.rs`) render on the GPU and compare. Add one like them when you add something drawn.
 - Export the same clip or project both ways and compare:
 
   ```sh
@@ -97,7 +97,8 @@ Useful checks:
 A Cargo workspace: `omnix`, a library (`lib.rs`) and a thin binary (`main.rs`), and `crates/sheet` (`dailix_sheet`), the contact sheet's core both programs share (`docs/SHEET-CORE.md`). Dailix (its own repo, `../dailix` beside this one) uses both.
 
 - **The core** (`src/model/`): the project being edited and every change to it as an operation (`model/ops/`: cuts, clips, items, keys, sound), checked, one undo step each (`model/edit.rs`), what's selected (`selection.rs`). No iced, no ffmpeg. The player, the CLI (`omnix apply`, `describe`, `ops-schema`) and tests all change a project only through it (`docs/omnix/OPS-API.md`, `CORE-API.md`).
-- **The file format**: `project.rs` (cuts, sound tracks, a cut's edge looks, `drop_missing`), `overlay.rs`, `text.rs`, `grade.rs`, `view.rs` (views, keyframes, `Camera`).
+- **The file format**: `project.rs` (cuts, sound tracks, a cut's edge looks, `drop_missing`), `overlay.rs`, `text.rs`, `grade.rs`, `view.rs` (views, keyframes, `Camera`), `stinger.rs` (a stinger on a join).
+- **Layers**: `layers.rs` — what lies over the picture at a moment (`Over::of`, `layers_at`, `Blend`, `FeedKey`), the one answer the export (`overlay::Overlays`), the previews and the player draw from; `overlay_video.rs` the video feeds; `Project::stingers()` and `Project::derived_tracks()` place stingers and their sound.
 - **Transitions**: `transition.rs` (the looks, their knobs, `colour` and `blend`, the CPU twin of `player/transition.wgsl`), `template.rs` (the program's library of transition templates, `<config>/transitions/`).
 - **360**: `stitch.rs` (the CPU stitcher, ground truth), `ring.rs`, `exposure.rs`, `align.rs`, `stab.rs`, `imu.rs`, `dji.rs`, `sky.rs`, `track.rs`; colour `grade.rs`, `lut.rs`, `hdr.rs`.
 - **Media**: `ffmpeg/` (every ffmpeg/ffprobe call: decoding, the encoder, `jpeg_frame`, `mono`; `ffmpeg/mix.rs` the export's sound graph), `cache.rs` (the clip cache), `waveform.rs` (a sound's waveform), `fsutil.rs` (safe file replacement, settings and cache folders, Dailix's projects place).

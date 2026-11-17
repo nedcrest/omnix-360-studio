@@ -26,6 +26,13 @@ pub(super) fn overlay_thumb(picture: &crate::overlay::Picture) -> timeline::Thum
     timeline::Thumb { image: iced::widget::image::Handle::from_rgba(w as u32, h as u32, rgba), aspect: w as f32 / h as f32 }
 }
 
+/// How long a video item showing its file from `start` (to `end` now)
+/// may be: to its file's end; while the file's length isn't known, no
+/// longer than it is (gap 4).
+fn video_room(file_length: Option<f64>, start: f64, end: f64) -> f64 {
+    file_length.map_or(end - start, |l| l - start)
+}
+
 impl App {
     /// Starts getting each overlay picture the edit uses that isn't ready
     /// yet, at the view's quality: a file read (4096 px on its long side at
@@ -191,7 +198,9 @@ impl App {
     fn on_overlay_video(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::OverlaySlip(r, start) => {
-                if let Some((item, len, most)) = self.edit.item(r).map(|it| (it.id, it.end - it.start, self.file_length(&it.input))) {
+                // Not till its file's length is read (audit: it slipped past
+                // the end of a file that failed to read).
+                if let Some((item, len, most)) = self.edit.item(r).and_then(|it| Some((it.id, it.end - it.start, self.file_length(&it.input)?))) {
                     self.edit.begin();
                     self.op(Op::Item(ItemOp::Slip { item, start: start.clamp(0.0, (most - len).max(0.0)), most }));
                 }
@@ -227,10 +236,9 @@ impl App {
         })
     }
 
-    /// A video overlay's file's length, as read (unknown: as long as a
-    /// picture may be).
-    fn file_length(&self, input: &std::path::Path) -> f64 {
-        self.library.iter().find(|m| m.input == input).map_or(ffmpeg::PICTURE_MOST, |m| m.duration)
+    /// A video overlay's file's length, once read.
+    fn file_length(&self, input: &std::path::Path) -> Option<f64> {
+        self.library.iter().find(|m| m.input == input).map(|m| m.duration)
     }
 
     /// Reads the video overlays' files not read yet, into the library: their
@@ -293,8 +301,7 @@ impl App {
             }
             Message::OverlayTrim(r, start, t) => {
                 if let Some(it) = self.edit.item(r) {
-                    // A video's out edge stops at its file's end (gap 4).
-                    let most = if it.is_video() { self.file_length(&it.input) - it.start } else { ffmpeg::PICTURE_MOST };
+                    let most = if it.is_video() { video_room(self.file_length(&it.input), it.start, it.end) } else { ffmpeg::PICTURE_MOST };
                     let item = it.id;
                     self.edit.begin();
                     self.op(Op::Item(ItemOp::Trim { item, end: if start { End::In } else { End::Out }, t, most }));
@@ -472,6 +479,12 @@ fn after_removing(l: usize, removed: usize) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_video_items_out_edge_stops_at_its_files_end_or_where_it_is_till_read() {
+        assert_eq!(super::video_room(Some(20.0), 5.0, 9.0), 15.0);
+        assert_eq!(super::video_room(None, 5.0, 9.0), 4.0);
+    }
+
     #[test]
     fn lanes_added_and_removed_carry_the_active_lane_and_text_lands_on_it() {
         use crate::overlay::Track;

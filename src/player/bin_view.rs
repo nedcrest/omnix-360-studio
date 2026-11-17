@@ -669,6 +669,7 @@ impl App {
                 items.push(item("Add at the end of the edit", add(Place::End)));
                 items.push(item("Add at the playhead", add(Place::Playhead)));
                 items.push(item("Add at the join nearest the playhead", add(Place::Join)));
+                items.push(item("Add over the picture at the playhead", Message::BinOver(path.clone())));
             }
             Kind::Sound(which) => {
                 items.push(item(&format!("Add on {} after the last", which.name()), add(Place::End)));

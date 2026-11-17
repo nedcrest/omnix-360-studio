@@ -630,6 +630,9 @@ enum Message {
     BinPlayer(bin_player::SourceMsg),
     /// Add a file from the bin where its kind goes.
     BinAdd(PathBuf, bin::Kind, bin::Place),
+    /// A video from the bin over the picture at the playhead (gap 4): as
+    /// its player has it picked if it's open there, else whole.
+    BinOver(PathBuf),
     /// Pin the bin open, or unpin it.
     BinPin,
     /// Preview a file in the bin: see a clip's frames, hear a sound.
@@ -1375,7 +1378,7 @@ impl App {
             m @ (Message::Open | Message::Picked { .. } | Message::Loaded { .. } | Message::OpenProject | Message::NewProject | Message::NewMenu | Message::CloseRequested | Message::StopAndClose { .. } | Message::Confirmed { .. } | Message::ProjectPicked { .. } | Message::SaveProjectTo { .. } | Message::SaveProject { .. } | Message::LoadingTick | Message::ScopesTick | Message::Thumb { .. }) => self.on_file(m),
             m @ (Message::Export | Message::ExportTo { .. } | Message::ExportProgress { .. } | Message::ExportCancel | Message::PickColour | Message::PickArea { .. } | Message::AreaPicked { .. } | Message::TrackProgress { .. } | Message::TrackCancel | Message::Tracked { .. } | Message::ExportDone { .. } | Message::Save { .. } | Message::SaveTo { .. } | Message::Saved { .. }) => self.on_jobs(m),
             m @ (Message::Resolution { .. } | Message::ExportClips { .. } | Message::ExportGraded { .. } | Message::ExportFormat { .. } | Message::ExportLoudness { .. } | Message::Info { .. } | Message::InfoRead { .. } | Message::InfoClose | Message::Reveal { .. } | Message::CopyPath { .. } | Message::ExportPanel | Message::AudioPanel | Message::SettingsPanel | Message::SettingsGroup(_) | Message::Shortcuts | Message::AutoKey { .. } | Message::SplitDrag { .. } | Message::SplitDone | Message::SplitReset | Message::TenBit { .. } | Message::AddLut | Message::ProjectLuts | Message::LutPicked { .. } | Message::RemoveLut { .. } | Message::DlogMLut { .. } | Message::UiScale { .. } | Message::ShowAngles { .. } | Message::RulerLarge { .. } | Message::ProjectsChoose | Message::ProjectsPicked { .. } | Message::ProjectsFromDailix | Message::Browse(_) | Message::BarLabels | Message::Snapping | Message::Fold { .. } | Message::Modifiers { .. } | Message::ViewSize { .. } | Message::Aspect { .. } | Message::Theme { .. } | Message::Mute | Message::Volume { .. } | Message::Fullscreen) => self.on_panels(m),
-            m @ (Message::BinPanel | Message::BinPin | Message::BinRefresh | Message::BinPreview { .. } | Message::BinStop | Message::BinMeta { .. } | Message::BinFrames { .. } | Message::BinAdd { .. }) => self.on_bin(m),
+            m @ (Message::BinPanel | Message::BinPin | Message::BinRefresh | Message::BinPreview { .. } | Message::BinStop | Message::BinMeta { .. } | Message::BinFrames { .. } | Message::BinAdd { .. } | Message::BinOver(_)) => self.on_bin(m),
             Message::BinView(msg) => self.on_bin_view(msg),
             Message::StartCard(msg) => self.on_start_card(msg),
             Message::BinPlayer(msg) => self.on_source(msg),

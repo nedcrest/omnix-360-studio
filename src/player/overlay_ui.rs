@@ -385,6 +385,14 @@ impl App {
     }
 
     /// Added by `op` (pictures, text, bars) and selected.
+    /// A video's span (its own times) over the picture at the playhead,
+    /// on the overlay lane in use (gap 4); refused ops say why.
+    pub(super) fn over_picture(&mut self, input: std::path::PathBuf, (start, end): (f64, f64)) {
+        self.folds.overlay = false;
+        let op = ItemOp::AddVideo { input, at: self.position(), start, end, lane: self.adding_lane(crate::overlay::Track::Overlay) };
+        self.add_item(op);
+    }
+
     fn add_item(&mut self, op: ItemOp) {
         if let Some(id) = self.op(Op::Item(op)).and_then(|o| o.made) {
             self.selection = Selection::Item(id);

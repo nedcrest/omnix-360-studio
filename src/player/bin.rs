@@ -693,6 +693,12 @@ impl App {
                 }
                 return self.update(Message::Picked(vec![path]));
             }
+            Message::BinOver(path) if self.bin.source.as_ref().is_some_and(|s| s.path == path && s.clip.is_some()) => self.source_over(),
+            // Whole: its length as the bin read it (its tile shows it).
+            Message::BinOver(path) => match self.library.iter().find(|m| m.input == path).map(|m| m.duration).or_else(|| self.bin.meta.get(&path)?.duration) {
+                Some(duration) => self.over_picture(path, (0.0, duration)),
+                None => self.error = Some(format!("{}'s length isn't read yet: try again in a moment", path.display())),
+            },
             Message::BinAdd(path, Kind::Picture, _) => return self.update(Message::OverlayPicked(vec![path])),
             Message::BinAdd(path, Kind::Sound(which), place) => {
                 // Onto its section's track, where it fits nearest the spot,

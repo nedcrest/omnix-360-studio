@@ -283,6 +283,11 @@ fn add_video(p: &mut Project, input: &std::path::Path, at: f64, (start, end): (f
     if !dailix_sheet::footage::is_video(input) {
         return Err(OpError::Invalid(format!("{} isn't a video", input.display())));
     }
+    // A 360 clip's tracks are lenses, not a picture: framing one over the
+    // picture is for later.
+    if input.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_lowercase().as_str(), "osv" | "insv")) {
+        return Err(OpError::Invalid(format!("{} is a 360 clip: only an ordinary video lies over the picture", input.display())));
+    }
     if !(start.is_finite() && start >= 0.0) {
         return Err(OpError::OutOfRange { what: "a video's start", value: start, least: 0.0, most: f64::INFINITY });
     }
@@ -425,6 +430,7 @@ mod tests {
         let it = &e.overlays[0].items[0];
         assert_eq!((it.at, it.start, it.end, it.is_video()), (2.0, 5.0, 9.0, true));
         assert!(e.apply(&add("photo.jpg", 0.0, 2.0)).is_err(), "a picture isn't a video");
+        assert!(e.apply(&add("ride.OSV", 0.0, 2.0)).is_err(), "nor a 360 clip, yet");
         assert!(e.apply(&add("broll.MP4", 3.0, 3.0)).is_err() && e.apply(&add("broll.MP4", -1.0, 2.0)).is_err());
         // Slipped: another 4 s of its file, where it was; its keys go with what shows.
         e.overlays[0].items[0].effects.push(crate::grade::EffectKey { t: 6.0, grade: Default::default(), ease: Default::default() });

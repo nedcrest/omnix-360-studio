@@ -102,6 +102,7 @@
 | Shift+B | bin in tiles, in the picture's place |
 | I / O | bin player: in and out of a segment (Alt clears) |
 | E / W | bin player: its clip (or picked segment) at the end of the edit / at the playhead |
+| Q | bin player: its picked segment (or in point to playhead) over the picture at the edit's playhead, muted |
 | Delete | bin player: delete the picked segment |
 | Ctrl+, | settings |
 | Ctrl+E | export |

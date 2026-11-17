@@ -76,7 +76,33 @@ pub enum SourceMsg {
     NoteSave,
 }
 
+/// What of the bin player's clip Q lays over the picture (gap 4), clip
+/// times: its picked segment if it has an end; else from the in point to
+/// the playhead, if that's after it; else a picture's length from the
+/// playhead. Within the clip's `duration`.
+pub(super) fn over_span(picked: Option<(f64, Option<f64>)>, mark_in: Option<f64>, now: f64, duration: f64) -> (f64, f64) {
+    if let Some((start, Some(end))) = picked {
+        return (start, end.min(duration));
+    }
+    if let Some(i) = mark_in.filter(|&i| now > i) {
+        return (i, now);
+    }
+    let start = now.min((duration - crate::ffmpeg::PICTURE_SECONDS).max(0.0));
+    (start, (start + crate::ffmpeg::PICTURE_SECONDS).min(duration))
+}
+
 impl App {
+    /// The bin player's clip (its span, `over_span`) over the picture at
+    /// the edit's playhead, on the overlay lane in use (Q, gap 4).
+    pub(super) fn source_over(&mut self) {
+        let Some(s) = &self.bin.source else { return };
+        let Some(p) = s.clip.as_ref().map(|c| &c.playback) else { return };
+        let picked = s.picked.and_then(|i| s.marks.get(i)).map(|m| (m.start, m.end));
+        let (start, end) = over_span(picked, s.mark_in, p.position(), p.media.duration);
+        let input = s.path.clone();
+        self.over_picture(input, (start, end));
+    }
+
     /// Opens `path` in the bin's player: at once if it's loaded, else read
     /// off the UI thread first. Paused at its start.
     pub(super) fn source_open(&mut self, path: PathBuf) -> Task<Message> {
@@ -513,5 +539,23 @@ impl canvas::Program<Message> for Strip {
 
     fn mouse_interaction(&self, dragging: &bool, bounds: Rectangle, cursor: mouse::Cursor) -> mouse::Interaction {
         if *dragging || cursor.is_over(bounds) { mouse::Interaction::Pointer } else { mouse::Interaction::default() }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::over_span;
+
+    #[test]
+    fn q_lays_the_picked_segment_else_in_to_playhead_else_a_pictures_length() {
+        // A picked segment with an end wins.
+        assert_eq!(over_span(Some((2.0, Some(6.0))), Some(1.0), 9.0, 30.0), (2.0, 6.0));
+        // A flag (no end): the in point to the playhead.
+        assert_eq!(over_span(Some((2.0, None)), Some(1.0), 9.0, 30.0), (1.0, 9.0));
+        // An in point after the playhead doesn't count: 5 s from the playhead.
+        assert_eq!(over_span(None, Some(12.0), 9.0, 30.0), (9.0, 14.0));
+        // Near the end: the last 5 s; a short clip: all of it.
+        assert_eq!(over_span(None, None, 28.0, 30.0), (25.0, 30.0));
+        assert_eq!(over_span(None, None, 1.0, 3.0), (0.0, 3.0));
     }
 }

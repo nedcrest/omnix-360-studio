@@ -65,7 +65,7 @@ pub(super) fn latin(key: Key, physical: iced::keyboard::key::Physical, shift: bo
 /// Home, 0, + and −), keyframes (K, J, [ and ]), stabilisation (S),
 /// projection (P), rolling shutter (R). K with a sound selected (`sound`)
 /// adds a volume point, which editing keeps; E with the bin's player
-/// open (`bin`) adds its clip (W isn't framing's).
+/// open (`bin`) adds its clip, Q lays it over the picture (W isn't framing's).
 pub(super) fn framing_key(key: &Key, mods: keyboard::Modifiers, sound: bool, bin: bool) -> bool {
     match key.as_ref() {
         // Alt+← / Alt+→ move the selected cut, an edit.
@@ -75,8 +75,8 @@ pub(super) fn framing_key(key: &Key, mods: keyboard::Modifiers, sound: bool, bin
         Key::Character("[" | "]") if mods.alt() => false,
         Key::Character(c) if !mods.command() => match c {
             "k" | "K" => !sound,
-            "e" | "E" => !bin,
-            "q" | "Q" | "0" | "+" | "=" | "-" | "j" | "J" | "[" | "]" | "s" | "S" | "p" | "P" | "r" | "R" => true,
+            "e" | "E" | "q" | "Q" => !bin,
+            "0" | "+" | "=" | "-" | "j" | "J" | "[" | "]" | "s" | "S" | "p" | "P" | "r" | "R" => true,
             _ => false,
         },
         _ => false,
@@ -273,6 +273,8 @@ impl App {
                 let place = if c.eq_ignore_ascii_case("e") { super::bin::Place::End } else { super::bin::Place::Playhead };
                 return self.update(Message::BinAdd(s.path.clone(), super::bin::Kind::Clip, place));
             }
+            // Q: over the picture at the playhead, as Final Cut's connect.
+            "q" | "Q" if self.bin.view && !mods.command() && !mods.alt() && self.bin.source.is_some() => self.source_over(),
             "o" | "O" if mods.command() && mods.shift() => return self.update(Message::OpenProject),
             "n" | "N" if mods.command() => return self.update(Message::NewMenu),
             "o" if mods.command() => return self.update(Message::Open),

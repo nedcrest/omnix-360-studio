@@ -70,3 +70,11 @@
 | Space | play, pause |
 | Enter | file the picked into the trip |
 | Esc | back to the trips |
+
+## Outside material
+
+| Key | Does |
+|---|---|
+| click a file | show it in the player |
+| Space | play, pause |
+| click or drag on a waveform | go there |

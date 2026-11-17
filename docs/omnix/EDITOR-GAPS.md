@@ -1469,6 +1469,15 @@ installed beside it: in `~/.local/bin` by install.sh, or as two
 AppImages in one folder (`omnix::sibling` looked only on PATH and in a
 repo beside). Checked as a stranger before publishing.
 
+**Published 2026-11-17, waits for the user's look**: Omnix v0.2.0,
+Dailix v0.1.0 (archive, AppImage, install.sh, SHA256SUMS each), built
+by `packaging/build-release.sh --linux` and `dailix/packaging/
+build-release.sh`. Checked as a stranger: both installed from GitHub
+with `curl … | sh` into an empty home; «→ Omnix» found Omnix in Dailix's
+own folder (off PATH) and as a second AppImage beside Dailix's
+(`sibling::locate`). Found on the way: install.sh said ALSA was missing
+whenever /sbin was off PATH (fixed in both).
+
 ### 118. One curve window for any automation — idea, medium (user, 2026-11-16)
 
 The user, after the speed window's playback was worked through: maybe

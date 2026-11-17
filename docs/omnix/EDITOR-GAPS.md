@@ -497,7 +497,11 @@ Steps:
   layers refactor below, steps 2 (drawn over its join, export and player
   alike, its blend) and 3 (its sound with it) are done; step 4 (the
   Transitions lane: a striped zone, its cut point, its name; a press
-  picks its join) too. Next the stinger window (5), then Dailix (6).
+  picks its join) too; step 5 as the Transitions panel's Stingers tab
+  (the join's stinger set or taken off; a new one from the bin's
+  player's I/O, put on or put in; saved with Templates, its licence
+  inside). Next Dailix (6): the «Stinger pack» kind into
+  `<config>/stingers`, «→ Cut in Omnix» opening it there.
 
   **Before step 2, shared contracts — made (user, 2026-11-17: «so a
   refactor stays cheaper than when a whole system has grown on it»;

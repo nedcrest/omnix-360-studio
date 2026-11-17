@@ -21,6 +21,7 @@ mod new_menu;
 mod transitions_panel;
 mod transition_edges;
 mod transition_templates;
+mod stinger_panel;
 mod meter;
 
 mod playback;
@@ -505,6 +506,8 @@ enum Message {
     Auto(automation_ui::AutoMsg),
     /// Transition templates: put on the join, saved, removed.
     Template(transition_templates::TemplateMsg),
+    /// The Transitions panel's Stingers tab (gap 25d).
+    Stinger(stinger_panel::StingerMsg),
     NewMenuClose,
     NewVideoTrip(PathBuf),
     NewVideoName(String),
@@ -1368,6 +1371,7 @@ impl App {
             // Taken in `update`, first.
             Message::WindowWidth(_) => Task::none(),
             Message::Template(m) => self.on_template(m),
+            Message::Stinger(m) => self.on_stinger(m),
             Message::Auto(m) => {
                 self.on_auto(m);
                 Task::none()

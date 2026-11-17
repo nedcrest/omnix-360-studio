@@ -108,6 +108,18 @@ impl Placed {
     }
 }
 
+/// The stingers' folder: packs fetched or dropped in by Dailix, shared by
+/// every edit (beside the LUTs and the transition templates).
+pub fn packs() -> Option<std::path::PathBuf> {
+    Some(crate::fsutil::config_dir()?.join("stingers"))
+}
+
+/// The licence line of `file` in the LICENSES.md beside it, if any.
+pub fn licence_beside(file: &std::path::Path) -> Option<String> {
+    let text = std::fs::read_to_string(file.parent()?.join(dailix_sheet::layout::LICENSES)).ok()?;
+    licence_of(&text, &file.file_name()?.to_string_lossy())
+}
+
 /// What the LICENSES.md `text` says of file `name`: its licence, whom to
 /// credit and where it came from, as one line; none without a line.
 pub fn licence_of(text: &str, name: &str) -> Option<String> {
@@ -127,9 +139,7 @@ pub fn save(name: &str, s: Stinger) -> anyhow::Result<Option<String>> {
     if s.end > length + 0.05 {
         anyhow::bail!("its span ends at {:.2} s, past the file's {length:.2} s", s.end);
     }
-    let beside = s.file.parent().map(|d| d.join(dailix_sheet::layout::LICENSES));
-    let file_name = s.file.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    let licence = beside.and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| licence_of(&t, &file_name));
+    let licence = licence_beside(&s.file);
     let s = Stinger { sound: crate::ffmpeg::has_audio(&s.file).unwrap_or(false), ..s };
     crate::template::save(name, &crate::template::Template { stinger: Some(s), licence: licence.clone(), ..Default::default() })?;
     Ok(licence)

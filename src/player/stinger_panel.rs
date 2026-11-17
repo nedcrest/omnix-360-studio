@@ -1,0 +1,165 @@
+//! The Transitions panel's Stingers tab (gap 25d, step 5): the stinger on
+//! the join picked — its cut point, blend and sound, or off — and a new
+//! one cut from a video: the video opens in the bin's player, where its
+//! I and O (or a segment picked) give the span, put on the join or put
+//! in between; saved as a transition template with the Templates
+//! section below, its licence read from the LICENSES.md beside the file.
+
+use super::{App, Message, tip};
+use crate::layers::Blend;
+use crate::model::ops::{Op, cuts::CutOp};
+use crate::stinger::Stinger;
+use iced::widget::{button, column, row, slider, text, tooltip};
+use iced::{Element, Length, Task};
+use std::path::PathBuf;
+
+#[derive(Debug, Clone)]
+pub enum StingerMsg {
+    /// The file dialog, at the stingers' folder.
+    Choose,
+    /// A video chosen: into the bin's player.
+    Chosen(Option<PathBuf>),
+    /// The bin player's span on the join picked, or put in at it.
+    PutOn,
+    Insert,
+    /// The join's stinger changed: its cut point (seconds into it), at the
+    /// bin player's playhead, its blend, its level; a drag let go.
+    CutAt(f64),
+    CutAtPlayhead,
+    Blend(Blend),
+    Level(f64),
+    Done,
+    TakeOff,
+}
+
+/// Where a stinger from the bin's player starts its cut point: its middle,
+/// where a flash is usually brightest.
+pub fn first_cut_point(len: f64) -> f64 {
+    len / 2.0
+}
+
+impl App {
+    pub(super) fn on_stinger(&mut self, msg: StingerMsg) -> Task<Message> {
+        match msg {
+            StingerMsg::Choose => {
+                let dir = crate::stinger::packs();
+                return Task::perform(
+                    async move {
+                        let mut d = rfd::AsyncFileDialog::new().set_title("A video to cut stingers from").add_filter("Videos", &super::bin::exts(super::bin::CLIP_EXT));
+                        if let Some(dir) = dir.filter(|d| d.is_dir()) {
+                            d = d.set_directory(dir);
+                        }
+                        d.pick_file().await.map(|f| f.path().to_owned())
+                    },
+                    |p| Message::Stinger(StingerMsg::Chosen(p)),
+                );
+            }
+            StingerMsg::Chosen(Some(path)) => {
+                if !self.bin.view {
+                    let _ = self.update(Message::BinView(super::bin_view::BinMsg::Toggle));
+                }
+                return self.source_open(path);
+            }
+            StingerMsg::PutOn | StingerMsg::Insert => self.stinger_from_source(matches!(msg, StingerMsg::Insert)),
+            StingerMsg::TakeOff => {
+                if let Some(cut) = self.join {
+                    self.op(Op::Cut(CutOp::Stinger { cut, stinger: None }));
+                }
+            }
+            StingerMsg::Done => self.edit.commit(),
+            m => self.change_stinger(m),
+        }
+        Task::none()
+    }
+
+    /// The bin player's clip and span (its picked segment, else I to its
+    /// playhead: `bin_player::over_span`) as a stinger, screen, its cut
+    /// point in its middle: on the join picked, or put in at it.
+    fn stinger_from_source(&mut self, insert: bool) {
+        let Some(s) = &self.bin.source else { return };
+        let Some(p) = s.clip.as_ref().map(|c| &c.playback) else { return };
+        let picked = s.picked.and_then(|i| s.marks.get(i)).map(|m| (m.start, m.end));
+        let (start, end) = super::bin_player::over_span(picked, s.mark_in, p.position(), p.media.duration);
+        let sound = p.media.own_audio;
+        let stinger = Stinger { file: s.path.clone(), start, end, cut_at: first_cut_point(end - start), blend: Blend::Screen, level: 0.0, sound };
+        let Some(i) = self.join_index() else { return };
+        let op = if insert { CutOp::InsertStinger { at: crate::project::offsets(&self.edit.cuts)[i], stinger } } else { CutOp::Stinger { cut: self.edit.cuts[i].id, stinger: Some(stinger) } };
+        self.op(Op::Cut(op));
+    }
+
+    /// The join's stinger with one setting changed, inside a drag's step.
+    fn change_stinger(&mut self, msg: StingerMsg) {
+        let Some(mut s) = self.join_cut().and_then(|c| c.stinger.clone()) else { return };
+        match msg {
+            StingerMsg::CutAt(t) => s.cut_at = t.clamp(0.0, s.len()),
+            StingerMsg::CutAtPlayhead => {
+                let Some(now) = self.bin.source.as_ref().filter(|b| b.path == s.file).and_then(|b| b.clip.as_ref()).map(|c| c.playback.position()) else { return };
+                s.cut_at = (now - s.start).clamp(0.0, s.len());
+            }
+            StingerMsg::Blend(b) => s.blend = b,
+            StingerMsg::Level(db) => s.level = db,
+            _ => return,
+        }
+        let Some(cut) = self.join else { return };
+        self.edit.begin();
+        self.op(Op::Cut(CutOp::Stinger { cut, stinger: Some(s) }));
+        if !matches!(msg, StingerMsg::CutAt(_) | StingerMsg::Level(_)) {
+            self.edit.commit();
+        }
+    }
+
+    /// The tab's body for join `i`.
+    pub(super) fn stingers_body(&self, i: usize) -> Element<'_, Message> {
+        let to = |m: StingerMsg| Message::Stinger(m);
+        let mut body = column![].spacing(12);
+        match &self.edit.cuts[i].stinger {
+            Some(s) => body = body.push(self.stinger_settings(s)),
+            None => body = body.push(super::transitions_panel::note("None on this join: one from a video below, or a saved one from Templates.")),
+        }
+        let source = self.bin.source.as_ref().filter(|s| s.clip.is_some()).map(|s| s.path.file_name().unwrap_or_default().to_string_lossy().into_owned());
+        let from = match &source {
+            Some(name) => format!("From the bin's player: {name} (its picked segment, or I to its playhead)"),
+            None => "Open a video in the bin's player and mark its stinger with I and O".to_owned(),
+        };
+        let on = button(text("Put on this join").size(13)).style(button::primary).on_press_maybe(source.is_some().then(|| to(StingerMsg::PutOn)));
+        let insert = tip(button(text("Put in here").size(13)).style(button::secondary).on_press_maybe(source.is_some().then(|| to(StingerMsg::Insert))), text("Between the two cuts: the edit grows by it"), tooltip::Position::Top);
+        let choose = tip(button(text("Choose a video…").size(13)).style(button::secondary).on_press(to(StingerMsg::Choose)), text("A stinger pack, from the stingers' folder"), tooltip::Position::Top);
+        body.push(column![text("A new one").size(15), quiet(from), row![on, insert].spacing(8), choose].spacing(8)).into()
+    }
+
+    /// The join's stinger: its file and span, its cut point, its blend,
+    /// its sound's level, off.
+    fn stinger_settings<'a>(&'a self, s: &'a Stinger) -> Element<'a, Message> {
+        let to = |m: StingerMsg| Message::Stinger(m);
+        let name = s.file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+        let blends = row(Blend::ALL.map(|b| button(text(b.name()).size(12)).padding([3, 6]).style(if b == s.blend { button::primary } else { button::secondary }).on_press(to(StingerMsg::Blend(b))).into())).spacing(4);
+        let at_playhead = tip(button(text("At the player's playhead").size(12)).style(button::text).on_press(to(StingerMsg::CutAtPlayhead)), text("Where the bin's player stands in this video: its brightest frame, say"), tooltip::Position::Top);
+        column![
+            text(format!("✦ {name}  ·  {:.2} s", s.len())).size(15),
+            quiet(format!("{:.2}-{:.2} s of its file", s.start, s.end)),
+            tip(text(format!("Cut point: {:.2} s in", s.cut_at)).size(13), text("Where the edit switches under it"), tooltip::Position::Left),
+            slider(0.0..=s.len().max(0.01), s.cut_at, |t| Message::Stinger(StingerMsg::CutAt(t))).step(0.01).on_release(to(StingerMsg::Done)),
+            at_playhead,
+            text("Blend").size(13),
+            blends,
+            text(if s.sound { format!("Its sound: {:+.1} dB", s.level) } else { "It has no sound".to_owned() }).size(13),
+            slider(crate::stinger::LEVEL.0..=crate::stinger::LEVEL.1, s.level, |v| Message::Stinger(StingerMsg::Level(v))).step(0.5).on_release(to(StingerMsg::Done)),
+            button(text("Take it off").size(13)).style(button::secondary).width(Length::Shrink).on_press(to(StingerMsg::TakeOff)),
+        ]
+        .spacing(6)
+        .into()
+    }
+}
+
+/// A quiet line, as the panel's notes.
+fn quiet(s: String) -> iced::widget::Text<'static> {
+    text(s).size(13).style(text::secondary)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_new_stingers_cut_point_is_its_middle() {
+        assert_eq!(super::first_cut_point(2.0), 1.0);
+    }
+}

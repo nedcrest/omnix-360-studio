@@ -26,7 +26,7 @@ const AFTER: f64 = 10.0;
 const KINDS: [(&str, &str, Option<Kind>); 3] = [
     ("Overlap", "Both cuts seen at once through the join", Some(Kind::Overlap)),
     ("Edges", "A look on the end of one cut and the start of the next, no overlap", Some(Kind::Edges)),
-    ("Stingers", "Soon: a short clip with its own sound over the join", None),
+    ("Stingers", "A short clip with its own sound over the join, or put in", Some(Kind::Stingers)),
 ];
 
 /// The panel's open tab.
@@ -35,6 +35,7 @@ pub(super) enum Kind {
     #[default]
     Overlap,
     Edges,
+    Stingers,
 }
 
 /// Whose settings the side panel shows and sets: the join's look, or an
@@ -202,6 +203,8 @@ impl App {
                 let (c, e) = self.edge(self.edge_side)?;
                 Some((Knobs::Edge(c.id, self.edge_side), e.look, &e.params, e.spec()))
             }
+            // A stinger's settings are in its tab.
+            Kind::Stingers => None,
         }
     }
 
@@ -244,7 +247,7 @@ impl App {
         self.join.and_then(|id| self.edit.cut_index(id)).filter(|&i| i > 0)
     }
 
-    fn join_cut(&self) -> Option<&crate::project::Cut> {
+    pub(super) fn join_cut(&self) -> Option<&crate::project::Cut> {
         self.join_index().and_then(|i| self.edit.cuts.get(i))
     }
 
@@ -257,6 +260,7 @@ impl App {
                 body = body.push(match self.transitions_tab {
                     Kind::Overlap => self.overlap_body(i),
                     Kind::Edges => self.edges_body(i),
+                    Kind::Stingers => self.stingers_body(i),
                 });
                 body = body.push(rule::horizontal(1)).push(self.templates_section()).push(rule::horizontal(1)).push(self.join_footer());
             }
@@ -293,6 +297,10 @@ impl App {
     /// The overlap's length and look.
     fn overlap_body(&self, i: usize) -> Element<'_, Message> {
         let c = &self.edit.cuts[i];
+        // A stinger keeps the join plain: an overlap waits till it's off.
+        if c.stinger.is_some() {
+            return note("This join has a stinger (the Stingers tab): take it off there for an overlap.").into();
+        }
         let length = if c.crossfade > 0.0 { format!("{:.2} s", c.crossfade) } else { "a cut, no overlap".to_owned() };
         let mut body = column![length_row(length, Message::TransitionLength), rule::horizontal(1)].spacing(12);
         for g in Group::OVERLAP {
@@ -306,6 +314,8 @@ impl App {
         let every = match self.transitions_tab {
             Kind::Overlap => "This look, its settings and length on every join of the edit (one undo)",
             Kind::Edges => "This out and in, their settings and lengths, on every join of the edit (one undo)",
+            // One stinger on every join is a template's job, not a button's.
+            Kind::Stingers => return button(text("▶ Play the join")).width(Length::Fill).on_press(Message::TransitionPreview).into(),
         };
         let mut buttons = row![tip(button(text("On every join").size(13)).style(button::secondary).on_press(Message::TransitionAll), text(every), tooltip::Position::Top)].spacing(8);
         if self.transitions_tab == Kind::Overlap {
@@ -331,7 +341,7 @@ impl App {
     }
 }
 
-fn note(s: &str) -> iced::widget::Text<'_> {
+pub(super) fn note(s: &str) -> iced::widget::Text<'_> {
     text(s).size(13).style(text::secondary)
 }
 

@@ -2315,3 +2315,34 @@ with `curl … | sh` into an empty home; «→ Omnix» found Omnix in Dailix's
 own folder (off PATH) and as a second AppImage beside Dailix's
 (`sibling::locate`). Found on the way: install.sh said ALSA was missing
 whenever /sbin was off PATH (fixed in both).
+
+### 100. Outside material in Dailix: by link and dragged in — medium (recorded 2026-11-04, «Далі» 2026-11-11)
+
+From footage-agent's `grab.py`, recorded in Dailix's CONTEXT: yt-dlp
+run as a CLI program (never linked); a URL, an optional span and a
+name; music into `02_audio/music`, sound effects into `07_sfx`, video
+into `06_external`; a line in that folder's `LICENSES.md` (where from,
+the licence, the date). In the window: paste a link, pick the kind;
+`dailix fetch` by command. Omnix's bin shows them in its sections.
+The user moved it to «Далі» and grew it (2026-11-11): pictures too, dragged
+into the window or by link, converted to what the project keeps (JPEG,
+WebP and the like → PNG); a milestone of its own, «Додаткові матеріали».
+Joined by gap 25d (2026-11-11): what's downloaded can be cut into the
+project's own templates (stingers first).
+
+**Built and checked by the user 2026-11-17.** Dailix's `fetch.rs`:
+yt-dlp run as a program (no playlist, no overwrite, sound as FLAC,
+video ≤1080p MP4, a span cut at its frames), its printed licence and
+author put in the line (`--print after_move`), «⚠ to check» where the
+source is silent; a picture by link read by ffmpeg into PNG; files
+dropped on a trip's page by their ending (a sound ≤30 s an effect),
+pictures as PNG, never over a file; a dropped file's line names only
+its file. The trip's page: a card «Outside material» (what comes in, the
+count, licences to check) opening a view of its own (the user,
+2026-11-17): the link form, a drop place, each kind's files (by what each file is,
+a sound by its folder) with their licence lines, and a player at the
+right for the file picked (a video in Omnix's player, a sound as its
+waveform through `viewer::Sound`, a picture); the bar's «fetching N%». `dailix fetch`
+and `dailix take`. The folder names live once in `dailix_sheet::layout`.
+Not yet: cookies for age-gated videos (grab.py had them; left out as
+the user's own session). Guide: `docs/guide/outside.md`.

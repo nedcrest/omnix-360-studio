@@ -110,7 +110,7 @@ done in part stays here until its last card is done.
 | 88 | The Osmo 360 II: its calibration and 8K50 decoding | below |
 | 89 | Auto colour: exposure and white balance set from the picture (or by an AI), keyed where the camera misses | [done](EDITOR-GAPS-DONE.md) |
 | 101 | Nothing longer than the film: sound clips, text and pictures stop at its end; a warning for those past it | below |
-| 100 | Outside material in Dailix: music, sound effects and video by link (YouTube and the like), pictures dragged in or by link and converted, each with its licence noted | below |
+| 100 | Outside material in Dailix: music, sound effects and video by link (YouTube and the like), pictures dragged in or by link and converted, each with its licence noted | done 2026-11-17 (`EDITOR-GAPS-DONE.md`) |
 | 99 | Sync lock on a sound track: when the picture's edit gets shorter or longer, the music after that point moves with it | below |
 | 98 | The Effects panel's extended view: its groups as framed blocks side by side, for a wide monitor | [done](EDITOR-GAPS-DONE.md) |
 | 97 | The text and overlay lanes: names, dragging an item between them, hiding one | [done](EDITOR-GAPS-DONE.md) |
@@ -1734,37 +1734,6 @@ the user asked what «back to the original» should do with copies of a
 clip scattered or put inside it, and this was the advice. Left: sound
 clips, text and pictures in the fragment, a group pasted as a group,
 the system clipboard.
-
-### 100. Outside material in Dailix: by link and dragged in — medium (recorded 2026-11-04, «Далі» 2026-11-11)
-
-From footage-agent's `grab.py`, recorded in Dailix's CONTEXT: yt-dlp
-run as a CLI program (never linked); a URL, an optional span and a
-name; music into `02_audio/music`, sound effects into `07_sfx`, video
-into `06_external`; a line in that folder's `LICENSES.md` (where from,
-the licence, the date). In the window: paste a link, pick the kind;
-`dailix fetch` by command. Omnix's bin shows them in its sections.
-The user moved it to «Далі» and grew it (2026-11-11): pictures too, dragged
-into the window or by link, converted to what the project keeps (JPEG,
-WebP and the like → PNG); a milestone of its own, «Додаткові матеріали».
-Joined by gap 25d (2026-11-11): what's downloaded can be cut into the
-project's own templates (stingers first).
-
-**Built 2026-11-17, waiting for the user's check.** Dailix's `fetch.rs`:
-yt-dlp run as a program (no playlist, no overwrite, sound as FLAC,
-video ≤1080p MP4, a span cut at its frames), its printed licence and
-author put in the line (`--print after_move`), «⚠ to check» where the
-source is silent; a picture by link read by ffmpeg into PNG; files
-dropped on a trip's page by their ending (a sound ≤30 s an effect),
-pictures as PNG, never over a file; a dropped file's line names only
-its file. The trip's page: a card «Outside material» (what comes in, the
-count, licences to check) opening a view of its own (the user,
-2026-11-17): the link form, a drop place, each kind's files (by what each file is,
-a sound by its folder) with their licence lines, and a player at the
-right for the file picked (a video in Omnix's player, a sound as its
-waveform through `viewer::Sound`, a picture); the bar's «fetching N%». `dailix fetch`
-and `dailix take`. The folder names live once in `dailix_sheet::layout`.
-Not yet: cookies for age-gated videos (grab.py had them; left out as
-the user's own session). Guide: `docs/guide/outside.md`.
 
 ## Format rule for all of these
 

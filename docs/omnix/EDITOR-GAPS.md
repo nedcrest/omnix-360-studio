@@ -491,6 +491,33 @@ Steps:
   inserted cut is labelled. (5) The stinger window in Omnix. (6) Dailix:
   the «Stinger pack» kind into the shared library, «→ Cut in Omnix».
   (7) The white-noise transition, generated. (8) Docs and the guide.
+
+  **Before step 2, shared contracts (user, 2026-11-17: «so a refactor
+  stays cheaper than when a whole system has grown on it»).** What the
+  code had when step 1 was done, and what a stinger would have added:
+  - *What lies over the picture at a time* was worked out twice: the
+    export (`Overlays::draw`: `lane.at(t)`, `spots`, a picture or a
+    `VideoFeed`) and the player (`overlay_draws`, `video_frames`: the
+    same walk, its own pictures and `Live` feeds). A stinger would have
+    been a third walk in each. Contract: `overlay::layers_at` — the
+    layers at edit time `t` (overlay items and stingers), each with its
+    owner, its source (a still by key, or a video's file at its own
+    time and dress), its spots and grade, its blend and style; pure,
+    tested. The export and the player only turn a source into pixels
+    and draw.
+  - *Blend* lives once on a layer (normal, screen, black clear), in
+    `overlay::composite` and `overlay.wgsl` alike, with the CPU/GPU pair
+    test; stingers use it, overlay items get it for free.
+  - *Video feeds* were keyed two ways (the export by lane and place, the
+    player by item, file and dress): one key, the layer's owner, its file
+    and dress, and one «keep only those at t».
+  - *Sound beside the cuts' and the tracks'*: `Project::sound_beyond`
+    already gives derived tracks that the export's mix (`Mix::whole`)
+    and the player (`follow_music`) both play. A stinger's sound joins
+    there (`derived_tracks`), not a third path.
+  - *Where each stinger is on the edit* (the join's time, its span):
+    one `Project::stingers()`, for the layers, the sound, the
+    Transitions lane's zones and the checks.
 - **25e. 360 looks:** a whip round the sphere, little-planet zoom,
   sphere roll; wait for 360 footage (the camera not before ~2027-02).
 - **25f. The transitions lane** (checked 2026-11-09; user, 2026-11-01:

@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 /// How a stinger's picture lies over the edit's.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema, clap::ValueEnum)]
 #[serde(rename_all = "snake_case")]
 pub enum Blend {
     /// Lightens only: black leaves the picture as it is (light leaks,
@@ -86,6 +86,32 @@ impl Stinger {
     }
 }
 
+/// What the LICENSES.md `text` says of file `name`: its licence, whom to
+/// credit and where it came from, as one line; none without a line.
+pub fn licence_of(text: &str, name: &str) -> Option<String> {
+    let e = dailix_sheet::licences::licence_lines(text).into_iter().rev().find(|e| e.file == name)?;
+    let or_check = |v: Option<String>| v.unwrap_or_else(|| "⚠ to check".to_owned());
+    Some(format!("{} · {} · {}", or_check(e.licence), or_check(e.credit), e.from.unwrap_or_default()))
+}
+
+/// Stinger `s` saved as the transition template `name` (the library,
+/// `template.rs`), with the licence line of its file from the
+/// LICENSES.md beside it; that line, if there is one. Its span must be
+/// in its file.
+pub fn save(name: &str, s: Stinger) -> anyhow::Result<Option<String>> {
+    use anyhow::Context;
+    s.check().map_err(anyhow::Error::msg)?;
+    let length = crate::ffmpeg::duration(&s.file).with_context(|| format!("reading {}", s.file.display()))?;
+    if s.end > length + 0.05 {
+        anyhow::bail!("its span ends at {:.2} s, past the file's {length:.2} s", s.end);
+    }
+    let beside = s.file.parent().map(|d| d.join(dailix_sheet::layout::LICENSES));
+    let file_name = s.file.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let licence = beside.and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| licence_of(&t, &file_name));
+    crate::template::save(name, &crate::template::Template { stinger: Some(s), licence: licence.clone(), ..Default::default() })?;
+    Ok(licence)
+}
+
 /// Whether a stinger with cut point `cut_at` and length `len` fits a join
 /// between a cut `before` seconds long on the edit and one `after`: the
 /// part before its cut point within the first, the rest within the
@@ -127,6 +153,14 @@ mod tests {
         for s in bad {
             assert!(s.check().is_err(), "{s:?}");
         }
+    }
+
+    #[test]
+    fn its_files_licence_line_is_read_from_beside_it() {
+        let text = "| file | source | licence | credit |\n|---|---|---|---|\n| `leaks.mp4` | https://x (2030-05-01) | CC BY 4.0 | Some One |\n| `burn.mp4` | dropped in: burn.mp4 (2030-05-01) | ⚠ to check | ⚠ to check |\n";
+        assert_eq!(licence_of(text, "leaks.mp4").as_deref(), Some("CC BY 4.0 · Some One · https://x (2030-05-01)"));
+        assert_eq!(licence_of(text, "burn.mp4").as_deref(), Some("⚠ to check · ⚠ to check · dropped in: burn.mp4 (2030-05-01)"));
+        assert_eq!(licence_of(text, "other.mp4"), None);
     }
 
     #[test]

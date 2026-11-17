@@ -166,6 +166,24 @@ Every command and its arguments, as Markdown (the guide's reference page; the sa
 
 The JSON Schema of an ops file for `apply`: every operation, its fields and what they mean (for an agent's tools, or an editor)
 
+## `omnix stinger`
+
+Stingers (gap 25d): a span of a video file saved as a transition template, its licence read from the LICENSES.md beside it
+
+## `omnix stinger save`
+
+FILE's span --from..--to saved as the template NAME, the edit switching --cut-at seconds into it; put on a join by the `template` op or the Transitions panel, listed by `omnix looks`
+
+| Argument | What it is |
+|---|---|
+| `<NAME>` |  |
+| `<FILE>` |  |
+| `--from <FROM>` |  |
+| `--to <TO>` |  |
+| `--cut-at <CUT_AT>` | Seconds from --from where the edit switches under it |
+| `--blend <BLEND>` | (default: screen) (one of: screen, black-clear, alpha) |
+| `--level <LEVEL>` | Its sound's level, dB (default: 0) |
+
 ## `omnix looks`
 
 The looks an operation can set (a join's, an edge's, a cut's style): every one by its key, with its settings (key, range, default, choices), and the saved transition templates; with --template NAME, that template as a `template` op takes it; with --save-template NAME --project FILE --cut ID, the join before that cut (its overlap and the edges on both sides) saved as NAME

@@ -265,6 +265,10 @@ pub(crate) enum Cmd {
     /// The JSON Schema of an ops file for `apply`: every operation, its
     /// fields and what they mean (for an agent's tools, or an editor).
     OpsSchema,
+    /// Stingers (gap 25d): a span of a video file saved as a transition
+    /// template, its licence read from the LICENSES.md beside it.
+    #[command(subcommand)]
+    Stinger(StingerCmd),
     /// The looks an operation can set (a join's, an edge's, a cut's
     /// style): every one by its key, with its settings (key, range,
     /// default, choices), and the saved transition templates; with
@@ -510,6 +514,29 @@ pub(crate) enum Cmd {
 }
 
 #[derive(Subcommand)]
+pub(crate) enum StingerCmd {
+    /// FILE's span --from..--to saved as the template NAME, the edit
+    /// switching --cut-at seconds into it; put on a join by the `template`
+    /// op or the Transitions panel, listed by `omnix looks`.
+    Save {
+        name: String,
+        file: PathBuf,
+        #[arg(long)]
+        from: f64,
+        #[arg(long)]
+        to: f64,
+        /// Seconds from --from where the edit switches under it.
+        #[arg(long)]
+        cut_at: f64,
+        #[arg(long, value_enum, default_value = "screen")]
+        blend: crate::stinger::Blend,
+        /// Its sound's level, dB.
+        #[arg(long, default_value_t = 0.0, allow_hyphen_values = true)]
+        level: f64,
+    },
+}
+
+#[derive(Subcommand)]
 pub(crate) enum CacheAction {
     /// Cache clips ahead of time, so they open at once later: each .OSV
     /// given, and every .OSV in the folders given (and folders inside).
@@ -739,6 +766,11 @@ pub(crate) fn run() -> Result<()> {
         Cmd::OpsSchema => println!("{}", crate::apply::schema()),
         Cmd::Keys => print!("{}", crate::keys::omnix_page()),
         Cmd::Commands => print!("{}", commands_page()),
+        Cmd::Stinger(StingerCmd::Save { name, file, from, to, cut_at, blend, level }) => {
+            let file = std::path::absolute(&file)?;
+            let licence = crate::stinger::save(&name, crate::stinger::Stinger { file, start: from, end: to, cut_at, blend, level })?;
+            eprintln!("saved «{name}»; licence: {}", licence.as_deref().unwrap_or("not noted beside the file"));
+        }
         Cmd::Looks { save_template: Some(name), project: Some(project), cut: Some(cut), .. } => crate::apply::save_template(&project, cut, &name)?,
         Cmd::Looks { template, .. } => print!("{}", crate::apply::looks(template.as_deref())?),
         Cmd::Install => install()?,

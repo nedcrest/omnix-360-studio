@@ -412,6 +412,14 @@ pub fn looks(template: Option<&str>) -> Result<String> {
     let names = crate::template::names();
     let dir = crate::template::library().map_or_else(|| "none".to_owned(), |d| d.display().to_string());
     out += &format!("templates in {dir}: {}\n", if names.is_empty() { "none".to_owned() } else { names.join(", ") });
+    // The stinger ones with what an agent picks them by.
+    for name in &names {
+        if let Ok(t) = crate::template::load(name)
+            && let Some(s) = &t.stinger
+        {
+            out += &format!("  {name}: stinger {:.2} s, cut point {:.2} s, {}, sound {:+.1} dB; licence: {}\n", s.len(), s.cut_at, s.blend.name(), s.level, t.licence.as_deref().unwrap_or("not noted"));
+        }
+    }
     Ok(out)
 }
 

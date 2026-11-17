@@ -500,6 +500,7 @@ fn set_template(p: &mut Project, cut: &Id, template: &crate::template::Template)
     }
     let before = p.cuts[i - 1].id;
     let overlap = template.overlap.as_ref();
+    apply(p, &CutOp::Stinger { cut: *cut, stinger: None })?;
     apply(p, &CutOp::Transition { cut: *cut, look: None })?;
     apply(p, &CutOp::Transition { cut: *cut, look: overlap.and_then(|o| o.look) })?;
     apply(p, &CutOp::Crossfade { cut: *cut, seconds: overlap.map_or(0.0, |o| o.seconds) })?;
@@ -513,6 +514,9 @@ fn set_template(p: &mut Project, cut: &Id, template: &crate::template::Template)
         for (key, &value) in &e.params {
             apply(p, &CutOp::EdgeKnob { cut: on, end, key: key.clone(), value: Some(value) })?;
         }
+    }
+    if let Some(s) = &template.stinger {
+        apply(p, &CutOp::Stinger { cut: *cut, stinger: Some(s.clone()) })?;
     }
     said(format!("the join before cut #{cut} set from a template"))
 }

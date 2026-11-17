@@ -29,6 +29,13 @@ pub struct Template {
     /// On the start of the cut after it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edge_in: Option<Edge>,
+    /// A stinger over the join instead of an overlap (gap 25d).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stinger: Option<crate::stinger::Stinger>,
+    /// Where its stinger came from and on what terms, as its
+    /// LICENSES.md line said when it was cut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub licence: Option<String>,
 }
 
 /// A join's overlap: its look (none: the dissolve), length and the
@@ -48,7 +55,7 @@ impl Template {
     pub fn of_join(cuts: &[Cut], i: usize) -> Template {
         let c = &cuts[i];
         let overlap = (c.crossfade > 0.0).then(|| Overlap { look: c.transition, seconds: c.crossfade, params: c.transition_params.clone() });
-        Template { overlap, edge_out: cuts[i - 1].edge_out.clone(), edge_in: c.edge_in.clone() }
+        Template { overlap, edge_out: cuts[i - 1].edge_out.clone(), edge_in: c.edge_in.clone(), stinger: c.stinger.clone(), licence: None }
     }
 }
 
@@ -131,6 +138,7 @@ mod tests {
             overlap: Some(Overlap { look: Some(Look::WhipPan), seconds: 0.5, params: BTreeMap::from([("streak".to_owned(), 1.5)]) }),
             edge_out: None,
             edge_in: Some(Edge { look: Look::EdgeBlur, seconds: 0.25, params: BTreeMap::new() }),
+            ..Default::default()
         };
         save_in(&dir, " Fast whip ", &t).unwrap();
         save_in(&dir, "a calm one", &Template::default()).unwrap();

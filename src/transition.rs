@@ -326,77 +326,11 @@ impl Look {
 /// GlitchMemories by Gunnar Roth, their sine noise put on `hash` (a sine's
 /// last digits differ between GPU and CPU); luma fade is ours.
 pub fn colour(spec: &Spec, p: f32, uv: [f32; 2], aspect: f32, pixel: [u32; 2], from: &dyn Fn([f32; 2]) -> [f32; 3], to: &dyn Fn([f32; 2]) -> [f32; 3]) -> [f32; 3] {
-    let clamp01 = |q: [f32; 2]| [q[0].clamp(0.0, 1.0), q[1].clamp(0.0, 1.0)];
     let v = &spec.values;
     match spec.code() {
-        // Whip pan: both pictures slide the knob's way (left by default),
-        // streaked along the move; the incoming arrives from the other
-        // side. Slow, whip, slow.
-        1 => {
-            let d = whip_direction(v[0]);
-            let h = 1.0 - (2.0 * p - 1.0).abs();
-            let e = 0.5 * h * (0.1 + 0.9 * h * h);
-            let pos = if p < 0.5 { e } else { 1.0 - e };
-            let len = 0.4 * h * (0.1 + 2.7 * h * h) / 2.8 * v[1];
-            let q = [uv[0] - d[0] * pos, uv[1] - d[1] * pos];
-            let jitter = hash(pixel, 1);
-            let mut sum = [0.0f32; 3];
-            for i in 0..SAMPLES {
-                let t = (i as f32 + jitter) / SAMPLES as f32 - 0.5;
-                let s = [q[0] + d[0] * t * len, q[1] + d[1] * t * len];
-                let c = if (s[0] - 0.5) * -d[0] + (s[1] - 0.5) * -d[1] < 0.5 * (d[0] * d[0] + d[1] * d[1]) { from(clamp01(s)) } else { to(clamp01([s[0] + d[0], s[1] + d[1]])) };
-                sum = [0, 1, 2].map(|k| sum[k] + c[k]);
-            }
-            sum.map(|v| v / SAMPLES as f32)
-        }
-        // Zoom punch: a crossfade through a strong zoom blur, its centre
-        // drifting across the middle.
-        2 => {
-            let strength = v[0];
-            let centre = if v[1] < 0.5 { [0.25 + 0.5 * p, 0.5] } else { [0.5, 0.5] };
-            let dissolve = expo_in_out(p);
-            let s = strength / 2.0 * (1.0 - (2.0 * std::f32::consts::PI * p).cos());
-            let to_centre = [centre[0] - uv[0], centre[1] - uv[1]];
-            let offset = hash(pixel, 2);
-            let (mut sum, mut total) = ([0.0f32; 3], 0.0);
-            for t in 0..=40 {
-                let percent = (t as f32 + offset) / 40.0;
-                let weight = 4.0 * (percent - percent * percent);
-                let at = clamp01([uv[0] + to_centre[0] * percent * s, uv[1] + to_centre[1] * percent * s]);
-                let c = mix(from(at), to(at), dissolve);
-                sum = [0, 1, 2].map(|k| sum[k] + c[k] * weight);
-                total += weight;
-            }
-            sum.map(|v| v / total)
-        }
-        // Spin blur: the frame rolls faster round the middle, the incoming
-        // takes over mid-spin and slows to rest; a little zoom, the
-        // channels splitting with the speed.
-        3 => {
-            let (turns, way, blur, chroma, zoom) = (v[0], 1.0 - 2.0 * v[1], v[2], v[3], v[4]);
-            let h = 1.0 - (2.0 * p - 1.0).abs();
-            let shutter = blur * 0.1 * h;
-            let scale = 1.0 + zoom * h * h * h;
-            let q = [(uv[0] - 0.5) * aspect, uv[1] - 0.5];
-            let jitter = hash(pixel, 3);
-            let (mut sum, mut weight) = ([0.0f32; 3], [0.0f32; 3]);
-            for i in 0..SAMPLES {
-                let s = (i as f32 + jitter) / SAMPLES as f32 - 0.5;
-                let t = (p + s * shutter).clamp(0.0, 1.0);
-                let half = std::f32::consts::PI * turns * way;
-                let a = if t < 0.5 { half * (2.0 * t).powi(3) } else { -half * (2.0 - 2.0 * t).powi(3) };
-                let (c, sn) = (a.cos(), a.sin());
-                let r = [(c * q[0] + sn * q[1]) / scale, (-sn * q[0] + c * q[1]) / scale];
-                let suv = [mirror(r[0] / aspect + 0.5), mirror(r[1] + 0.5)];
-                let col = if t < 0.5 { from(suv) } else { to(suv) };
-                let w = [(1.0 - 4.0 * chroma * s).max(0.0), 1.0, (1.0 + 4.0 * chroma * s).max(0.0)];
-                for k in 0..3 {
-                    sum[k] += col[k] * w[k];
-                    weight[k] += w[k];
-                }
-            }
-            [0, 1, 2].map(|k| sum[k] / weight[k].max(1e-5))
-        }
+        1 => whip_pan(v, p, uv, pixel, from, to),
+        2 => zoom_punch(v, p, uv, pixel, from, to),
+        3 => spin_blur(v, p, uv, aspect, pixel, from, to),
         // Flash: both pictures pushed past white at the middle, or past a
         // warm white.
         4 => {
@@ -495,6 +429,83 @@ pub fn make_hiss() -> anyhow::Result<()> {
     anyhow::ensure!(status.success(), "ffmpeg couldn't make the hiss");
     std::fs::rename(&part, dir.join("white-noise.flac"))?;
     Ok(())
+}
+
+/// Whip pan: both pictures slide the knob's way (left by default),
+/// streaked along the move; the incoming arrives from the other side.
+/// Slow, whip, slow.
+fn whip_pan(v: &Values, p: f32, uv: [f32; 2], pixel: [u32; 2], from: &dyn Fn([f32; 2]) -> [f32; 3], to: &dyn Fn([f32; 2]) -> [f32; 3]) -> [f32; 3] {
+    let d = whip_direction(v[0]);
+    let h = 1.0 - (2.0 * p - 1.0).abs();
+    let e = 0.5 * h * (0.1 + 0.9 * h * h);
+    let pos = if p < 0.5 { e } else { 1.0 - e };
+    let len = 0.4 * h * (0.1 + 2.7 * h * h) / 2.8 * v[1];
+    let q = [uv[0] - d[0] * pos, uv[1] - d[1] * pos];
+    let jitter = hash(pixel, 1);
+    let mut sum = [0.0f32; 3];
+    for i in 0..SAMPLES {
+        let t = (i as f32 + jitter) / SAMPLES as f32 - 0.5;
+        let s = [q[0] + d[0] * t * len, q[1] + d[1] * t * len];
+        let c = if (s[0] - 0.5) * -d[0] + (s[1] - 0.5) * -d[1] < 0.5 * (d[0] * d[0] + d[1] * d[1]) { from(clamp01(s)) } else { to(clamp01([s[0] + d[0], s[1] + d[1]])) };
+        sum = [0, 1, 2].map(|k| sum[k] + c[k]);
+    }
+    sum.map(|v| v / SAMPLES as f32)
+}
+
+/// Zoom punch: a crossfade through a strong zoom blur, its centre
+/// drifting across the middle.
+fn zoom_punch(v: &Values, p: f32, uv: [f32; 2], pixel: [u32; 2], from: &dyn Fn([f32; 2]) -> [f32; 3], to: &dyn Fn([f32; 2]) -> [f32; 3]) -> [f32; 3] {
+    let strength = v[0];
+    let centre = if v[1] < 0.5 { [0.25 + 0.5 * p, 0.5] } else { [0.5, 0.5] };
+    let dissolve = expo_in_out(p);
+    let s = strength / 2.0 * (1.0 - (2.0 * std::f32::consts::PI * p).cos());
+    let to_centre = [centre[0] - uv[0], centre[1] - uv[1]];
+    let offset = hash(pixel, 2);
+    let (mut sum, mut total) = ([0.0f32; 3], 0.0);
+    for t in 0..=40 {
+        let percent = (t as f32 + offset) / 40.0;
+        let weight = 4.0 * (percent - percent * percent);
+        let at = clamp01([uv[0] + to_centre[0] * percent * s, uv[1] + to_centre[1] * percent * s]);
+        let c = mix(from(at), to(at), dissolve);
+        sum = [0, 1, 2].map(|k| sum[k] + c[k] * weight);
+        total += weight;
+    }
+    sum.map(|v| v / total)
+}
+
+/// Spin blur: the frame rolls faster round the middle, the incoming
+/// takes over mid-spin and slows to rest; a little zoom, the channels
+/// splitting with the speed.
+#[allow(clippy::too_many_arguments)]
+fn spin_blur(v: &Values, p: f32, uv: [f32; 2], aspect: f32, pixel: [u32; 2], from: &dyn Fn([f32; 2]) -> [f32; 3], to: &dyn Fn([f32; 2]) -> [f32; 3]) -> [f32; 3] {
+    let (turns, way, blur, chroma, zoom) = (v[0], 1.0 - 2.0 * v[1], v[2], v[3], v[4]);
+    let h = 1.0 - (2.0 * p - 1.0).abs();
+    let shutter = blur * 0.1 * h;
+    let scale = 1.0 + zoom * h * h * h;
+    let q = [(uv[0] - 0.5) * aspect, uv[1] - 0.5];
+    let jitter = hash(pixel, 3);
+    let (mut sum, mut weight) = ([0.0f32; 3], [0.0f32; 3]);
+    for i in 0..SAMPLES {
+        let s = (i as f32 + jitter) / SAMPLES as f32 - 0.5;
+        let t = (p + s * shutter).clamp(0.0, 1.0);
+        let half = std::f32::consts::PI * turns * way;
+        let a = if t < 0.5 { half * (2.0 * t).powi(3) } else { -half * (2.0 - 2.0 * t).powi(3) };
+        let (c, sn) = (a.cos(), a.sin());
+        let r = [(c * q[0] + sn * q[1]) / scale, (-sn * q[0] + c * q[1]) / scale];
+        let suv = [mirror(r[0] / aspect + 0.5), mirror(r[1] + 0.5)];
+        let col = if t < 0.5 { from(suv) } else { to(suv) };
+        let w = [(1.0 - 4.0 * chroma * s).max(0.0), 1.0, (1.0 + 4.0 * chroma * s).max(0.0)];
+        for k in 0..3 {
+            sum[k] += col[k] * w[k];
+            weight[k] += w[k];
+        }
+    }
+    [0, 1, 2].map(|k| sum[k] / weight[k].max(1e-5))
+}
+
+/// A point held within the picture.
+fn clamp01(q: [f32; 2]) -> [f32; 2] {
+    [q[0].clamp(0.0, 1.0), q[1].clamp(0.0, 1.0)]
 }
 
 /// White noise: TV snow over the pictures, thickest at the middle where

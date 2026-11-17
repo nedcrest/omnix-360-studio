@@ -1036,6 +1036,20 @@ mod tests {
     }
 
     #[test]
+    fn the_white_noise_look_hisses_under_its_overlap() {
+        let mut e = Edit::default();
+        e.apply(&add("a.mp4", 4.0, Place::End)).unwrap();
+        let b = e.apply(&add("b.mp4", 4.0, Place::End)).unwrap().made.unwrap();
+        e.apply(&Op::Cut(CutOp::Crossfade { cut: b, seconds: 1.5 })).unwrap();
+        assert!(e.hiss("/c/white-noise.flac".as_ref()).is_empty(), "a dissolve doesn't hiss");
+        e.apply(&Op::Cut(CutOp::Transition { cut: b, look: Some(crate::transition::Look::WhiteNoise) })).unwrap();
+        let tracks = e.hiss("/c/white-noise.flac".as_ref());
+        let c = &tracks[0].clips[0];
+        // Under the overlap (2.5-4 s), at the look's hiss level, faded a third each way.
+        assert_eq!((c.at, c.start, c.end, c.gain, c.fade_in, c.fade_out), (2.5, 0.0, 1.5, -18.0, 0.5, 0.5));
+    }
+
+    #[test]
     fn a_stinger_goes_on_a_plain_join_it_fits_and_keeps_overlaps_off() {
         use crate::stinger::{Blend, Stinger};
         let mut e = Edit::default();

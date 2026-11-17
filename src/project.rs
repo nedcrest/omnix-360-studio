@@ -1312,7 +1312,25 @@ impl Project {
     pub fn derived_tracks(&self) -> Vec<Music> {
         let mut tracks = self.sound_beyond();
         tracks.extend(self.stinger_sound());
+        tracks.extend(crate::transition::hiss_file().map(|f| self.hiss(&f)).unwrap_or_default());
         tracks
+    }
+
+    /// The white noise look's hiss (gap 25d) under each join that has it,
+    /// for its overlap, at the look's «hiss» level, faded in and out over
+    /// a third of it each; `file` the hiss made (`transition::make_hiss`).
+    pub fn hiss(&self, file: &Path) -> Vec<Music> {
+        let offsets = offsets(&self.cuts);
+        (1..self.cuts.len())
+            .filter(|&i| self.cuts[i].transition == Some(crate::transition::Look::WhiteNoise) && self.cuts[i].crossfade > 0.0)
+            .map(|i| {
+                let c = &self.cuts[i];
+                let len = c.crossfade.min(crate::transition::HISS_SECONDS);
+                let level = c.transition_spec().values[1] as f64;
+                let clip = MusicClip { input: file.to_path_buf(), at: offsets[i], start: 0.0, end: len, gain: level, fade_in: len / 3.0, fade_out: len / 3.0, ..Default::default() };
+                Music { clips: vec![clip], ..Default::default() }
+            })
+            .collect()
     }
 
     /// Each stinger's sound (gap 25d) where it plays, at its level, a track

@@ -269,6 +269,10 @@ pub(crate) fn export(project: &project::Project, opts: &StitchOpts, out: &Export
         let length = edit_seconds(&frames, &overlap, cuts.clone(), fps);
         // The cuts' sound past their pictures (J- and L-cuts) mixed as sound
         // clips at the clips' level, as the player plays it.
+        // The white noise look's hiss, made if this is the first time.
+        if let Err(e) = crate::transition::make_hiss() {
+            eprintln!("the white noise's hiss: {e:#}");
+        }
         let beyond = project.derived_tracks();
         let mix = ffmpeg::Mix::whole(project, &beyond, length);
         let mix = matches!(out.target, Target::One(_)).then_some(&mix);

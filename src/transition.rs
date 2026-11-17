@@ -17,6 +17,8 @@ pub enum Look {
     LumaFade,
     Glitch,
     SphereWhip,
+    /// TV snow over the switch, its hiss in the sound (gap 25d).
+    WhiteNoise,
     /// Edge looks (gap 25b): on one cut's start or end alone, no overlap.
     EdgeFade,
     EdgeBlur,
@@ -60,7 +62,7 @@ impl Group {
 
 impl Look {
     /// The looks across a join's overlap.
-    pub const OVERLAP: [Look; 8] = [Look::WhipPan, Look::ZoomPunch, Look::SpinBlur, Look::Flash, Look::LightLeak, Look::LumaFade, Look::Glitch, Look::SphereWhip];
+    pub const OVERLAP: [Look; 9] = [Look::WhipPan, Look::ZoomPunch, Look::SpinBlur, Look::Flash, Look::LightLeak, Look::LumaFade, Look::Glitch, Look::WhiteNoise, Look::SphereWhip];
     /// The looks on a cut's edge (`Cut::edge_in`, `edge_out`).
     pub const EDGES: [Look; 5] = [Look::EdgeFade, Look::EdgeBlur, Look::EdgeZoom, Look::EdgeGlitch, Look::EdgeFlash];
     /// The looks over a cut's picture (`Cut::style`).
@@ -79,6 +81,7 @@ impl Look {
             Look::LightLeak => "Light leak",
             Look::LumaFade => "Luma fade",
             Look::Glitch => "Glitch",
+            Look::WhiteNoise => "White noise",
             Look::SphereWhip => "Sphere whip",
             Look::EdgeFade => "Fade",
             Look::EdgeBlur => "Blur",
@@ -104,6 +107,7 @@ impl Look {
             Look::LumaFade => "The next shows first through the bright parts",
             Look::Glitch => "Torn strips and shifted colours",
             Look::SphereWhip => "The view spins round the sphere into the next 360 clip",
+            Look::WhiteNoise => "TV snow over the switch, and its hiss",
             Look::EdgeFade => "To black or white (from it at a start); to black, the sound fades too",
             Look::EdgeBlur => "Out of focus, or into it at a start",
             Look::EdgeZoom => "A push in or a pull out with a blur along it",
@@ -121,7 +125,7 @@ impl Look {
         match self {
             Look::WhipPan | Look::ZoomPunch | Look::SpinBlur => Group::Camera,
             Look::Flash | Look::LightLeak => Group::Light,
-            Look::LumaFade | Look::Glitch => Group::Flat,
+            Look::LumaFade | Look::Glitch | Look::WhiteNoise => Group::Flat,
             Look::SphereWhip => Group::Sphere,
             Look::EdgeFade | Look::EdgeBlur | Look::EdgeZoom | Look::EdgeGlitch | Look::EdgeFlash => Group::Edge,
             Look::OldFilm | Look::Vhs | Look::Cyberpunk | Look::Glow | Look::SoftFocus => Group::Style,
@@ -181,6 +185,7 @@ impl Look {
         const LEAK: [Knob; 1] = [slider("strength", "Strength", 0.0, 2.0, 1.0, 0.1)];
         const LUMA: [Knob; 2] = [slider("softness", "Softness", 0.05, 1.0, 0.25, 0.05), choice("order", "First", &["Bright parts", "Dark parts"])];
         const GLITCH: [Knob; 2] = [slider("strength", "Strength", 0.0, 2.0, 1.0, 0.1), slider("strips", "Strips", 8.0, 80.0, 36.0, 1.0)];
+        const NOISE: [Knob; 2] = [slider("snow", "Snow", 0.0, 1.0, 0.9, 0.05), slider("hiss", "Hiss, dB", -40.0, 0.0, -18.0, 1.0)];
         const FADE: [Knob; 1] = [choice("colour", "Colour", &["Black", "White"])];
         const BLUR: [Knob; 1] = [slider("strength", "Strength", 0.2, 2.0, 1.0, 0.1)];
         const PUSH: [Knob; 2] = [choice("direction", "Direction", &["In", "Out"]), slider("strength", "Strength", 0.1, 1.0, 0.3, 0.05)];
@@ -217,6 +222,7 @@ impl Look {
             Look::LumaFade => &LUMA,
             Look::Glitch => &GLITCH,
             Look::SphereWhip => &[],
+            Look::WhiteNoise => &NOISE,
             Look::EdgeFade => &FADE,
             Look::EdgeBlur => &BLUR,
             Look::EdgeZoom => &PUSH,
@@ -293,6 +299,7 @@ impl Look {
             Some(Look::EdgeZoom) => 10,
             Some(Look::EdgeGlitch) => 11,
             Some(Look::EdgeFlash) => 12,
+            Some(Look::WhiteNoise) => 13,
             Some(Look::OldFilm) => 20,
             Some(Look::Vhs) => 21,
             Some(Look::Cyberpunk) => 22,
@@ -410,6 +417,7 @@ pub fn colour(spec: &Spec, p: f32, uv: [f32; 2], aspect: f32, pixel: [u32; 2], f
             mix(a, b, w * w * (3.0 - 2.0 * w))
         }
         7 => glitch(v, p, uv, pixel, from, to),
+        13 => white_noise(v, p, uv, pixel, from, to),
         8 => {
             let c = if v[0] < 0.5 { 0.0 } else { 1.0 };
             mix(from(uv), [c; 3], p)
@@ -457,6 +465,46 @@ fn light_leak(v: &Values, p: f32, uv: [f32; 2], aspect: f32, from: &dyn Fn([f32;
 fn glitch(v: &Values, p: f32, uv: [f32; 2], pixel: [u32; 2], from: &dyn Fn([f32; 2]) -> [f32; 3], to: &dyn Fn([f32; 2]) -> [f32; 3]) -> [f32; 3] {
     let burst = (std::f32::consts::PI * p).sin().max(0.0).sqrt() * v[0];
     tear(v[1], burst, smoothstep(0.3, 0.7, p), (p * 24.0).floor() as u32, uv, pixel, from, to)
+}
+
+/// The white noise look's hiss (gap 25d): a few seconds of white noise
+/// made once into the cache, played under each join with the look for
+/// its overlap. Where it is, if it's made.
+pub fn hiss_file() -> Option<std::path::PathBuf> {
+    Some(crate::fsutil::cache_dir()?.join("white-noise.flac")).filter(|p| p.is_file())
+}
+
+/// The hiss's file's length, seconds: longer than any overlap.
+pub const HISS_SECONDS: f64 = 10.0;
+
+/// Makes the hiss's file if it isn't there (at the program's start and
+/// before an export).
+pub fn make_hiss() -> anyhow::Result<()> {
+    use anyhow::Context;
+    if hiss_file().is_some() {
+        return Ok(());
+    }
+    let dir = crate::fsutil::cache_dir().context("no cache folder (HOME is not set)")?;
+    std::fs::create_dir_all(&dir)?;
+    let part = dir.join("white-noise.part.flac");
+    let status = crate::ffmpeg::tool("ffmpeg")
+        .args(["-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i", &format!("anoisesrc=d={HISS_SECONDS}:c=white:a=0.5:r=48000"), "-ac", "2"])
+        .arg(&part)
+        .status()
+        .context("running ffmpeg")?;
+    anyhow::ensure!(status.success(), "ffmpeg couldn't make the hiss");
+    std::fs::rename(&part, dir.join("white-noise.flac"))?;
+    Ok(())
+}
+
+/// White noise: TV snow over the pictures, thickest at the middle where
+/// the next takes over under it, a new snow every 24th of the way; its
+/// hiss is the sound's (`Project::derived_tracks`).
+fn white_noise(v: &Values, p: f32, uv: [f32; 2], pixel: [u32; 2], from: &dyn Fn([f32; 2]) -> [f32; 3], to: &dyn Fn([f32; 2]) -> [f32; 3]) -> [f32; 3] {
+    let thick = (std::f32::consts::PI * p).sin().max(0.0).sqrt() * v[0];
+    let under = mix(from(uv), to(uv), smoothstep(0.45, 0.55, p));
+    let grey = snow(pixel, (p * 24.0).floor() as u32);
+    [0, 1, 2].map(|k| under[k] + (grey - under[k]) * thick)
 }
 
 /// The glitch's tearing, `burst` strong, over `strips` rows; `w` of the way
@@ -565,6 +613,19 @@ pub fn hash(pixel: [u32; 2], salt: u32) -> f32 {
     v ^= v << 13;
     v ^= v >> 17;
     v ^= v << 5;
+    (v >> 8) as f32 / 16_777_216.0
+}
+
+/// A grain of snow at `pixel` in frame `frame`, 0..1: well mixed (a
+/// murmur-style finish), as `hash`'s light mixing drew a pattern of
+/// diagonal lines over a whole picture of it. The shader's `snow` alike.
+pub fn snow(pixel: [u32; 2], frame: u32) -> f32 {
+    let mut v = pixel[0].wrapping_mul(0x8da6_b343) ^ pixel[1].wrapping_mul(0xd816_3841) ^ frame.wrapping_mul(0xcb1a_b31f);
+    v ^= v >> 16;
+    v = v.wrapping_mul(0x7feb_352d);
+    v ^= v >> 15;
+    v = v.wrapping_mul(0x846c_a68b);
+    v ^= v >> 16;
     (v >> 8) as f32 / 16_777_216.0
 }
 

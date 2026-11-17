@@ -97,6 +97,12 @@ pub fn run(inputs: Vec<PathBuf>, launch: Launch) -> Result<()> {
     if let Err(e) = crate::template::make_library() {
         eprintln!("transition templates: {e:#}");
     }
+    // The white noise look's hiss, made once off the window's way.
+    std::thread::spawn(|| {
+        if let Err(e) = crate::transition::make_hiss() {
+            eprintln!("the white noise's hiss: {e:#}");
+        }
+    });
     let settings = settings::Settings::load();
     // The interface's size grows the window with it, or the bars' ends
     // would be cut off as they were at 1280 px.

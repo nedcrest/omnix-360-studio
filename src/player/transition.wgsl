@@ -55,6 +55,17 @@ fn to_c(uv: vec2f) -> vec3f {
     return enc(textureSampleLevel(to_pic, samp, uv, 0.0).rgb);
 }
 
+// `transition::snow`.
+fn snow(pixel: vec2u, frame: u32) -> f32 {
+    var v = (pixel.x * 0x8da6b343u) ^ (pixel.y * 0xd8163841u) ^ (frame * 0xcb1ab31fu);
+    v ^= v >> 16u;
+    v *= 0x7feb352du;
+    v ^= v >> 15u;
+    v *= 0x846ca68bu;
+    v ^= v >> 16u;
+    return f32(v >> 8u) / 16777216.0;
+}
+
 // `transition::hash`: integers only, the same on both.
 fn hash(pixel: vec2u, salt: u32) -> f32 {
     var v = (pixel.x * 1973u + pixel.y * 9277u + salt * 26699u) | 1u;
@@ -283,6 +294,13 @@ fn transition(code: u32, p: f32, uv: vec2f, aspect: f32, pixel: vec2u) -> vec3f 
         }
         case 7u: {
             return glitch(p, uv, pixel);
+        }
+        // `transition::white_noise`.
+        case 13u: {
+            let thick = sqrt(max(sin(PI * p), 0.0)) * t.ka.x;
+            let under = mix(from_c(uv), to_c(uv), smoothstep(0.45, 0.55, p));
+            let grey = snow(pixel, u32(floor(p * 24.0)));
+            return under + (vec3f(grey) - under) * thick;
         }
         case 8u: {
             return mix(from_c(uv), vec3f(select(0.0, 1.0, t.ka.x >= 0.5)), p);

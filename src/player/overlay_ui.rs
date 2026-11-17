@@ -120,7 +120,8 @@ impl App {
             .filter_map(|(track, l, lane)| {
                 // Bars have no place to drag.
                 let (i, item) = lane.at(t).filter(|(_, it)| it.bars.is_none())?;
-                let (_, picture) = self.overlay_pictures.get(&item.key())?.clone()?;
+                // A video's from its feed: its last frame has its shape.
+                let (_, picture) = if item.is_video() { self.overlay_videos.borrow().iter().find(|((id, ..), _)| *id == item.id)?.1.latest()? } else { self.overlay_pictures.get(&item.key())?.clone()? };
                 Some(((track, l, i), crate::overlay::look(item, t).0, picture))
             })
             .collect();

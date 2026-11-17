@@ -495,8 +495,9 @@ Steps:
   **Progress (2026-11-17):** step 1 (the core: `stinger.rs`, the ops,
   templates with a licence, `omnix stinger save`) and, through the
   layers refactor below, steps 2 (drawn over its join, export and player
-  alike, its blend) and 3 (its sound with it) are done; next, step 4
-  (the Transitions lane), then the stinger window (5) and Dailix (6).
+  alike, its blend) and 3 (its sound with it) are done; step 4 (the
+  Transitions lane: a striped zone, its cut point, its name; a press
+  picks its join) too. Next the stinger window (5), then Dailix (6).
 
   **Before step 2, shared contracts — made (user, 2026-11-17: «so a
   refactor stays cheaper than when a whole system has grown on it»;

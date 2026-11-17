@@ -317,7 +317,12 @@ fn lift_cut(p: &mut Project, cut: Id, lane: usize) -> Result<Outcome, OpError> {
     }
     reachable(p, Track::Overlay, lane)?;
     let (input, span, at) = (c.input.clone(), (c.start, c.end), crate::project::offsets(&p.cuts)[i].max(0.0));
+    // As a cut deleted: the sync-locked lanes and the groups close up with
+    // the edit (found by the audit, 2026-11-17: they stayed behind).
+    let before = p.cuts.clone();
     p.remove(i);
+    p.follow_locked(&before);
+    p.follow_groups(&before);
     let added = add_video(p, &input, at, span, lane)?;
     Ok(Outcome { summary: format!("cut #{cut} lifted onto the overlay lane: {}", added.summary), made: added.made })
 }
@@ -488,11 +493,16 @@ mod tests {
         let road = e.apply(&add("road.MP4", 0.0, 6.0)).unwrap().made.unwrap();
         let shore = e.apply(&add("shore.MP4", 2.0, 5.0)).unwrap().made.unwrap();
         e.apply(&add("hills.MP4", 0.0, 4.0)).unwrap();
+        // A title on a sync-locked lane, over the hills (10-11 s).
+        let title = e.apply(&Op::Item(ItemOp::AddText { text: Default::default(), at: 10.0, len: 1.0, lane: 0 })).unwrap().made.unwrap();
+        e.apply(&Op::Item(ItemOp::LaneSync { track: Track::Text, lane: 0, on: true })).unwrap();
         e.apply(&Op::Item(ItemOp::LiftCut { cut: shore, lane: 0 })).unwrap();
         // The edit closes up; the shore's span lies at 6 s, over the hills.
         assert_eq!(e.cuts.iter().map(|c| c.input.to_str().unwrap()).collect::<Vec<_>>(), ["road.MP4", "hills.MP4"]);
         let it = &e.overlays[0].items[0];
         assert_eq!((it.input.to_str().unwrap(), it.at, it.start, it.end), ("shore.MP4", 6.0, 2.0, 5.0));
+        // The locked title closed up with the edit, 3 s earlier.
+        assert_eq!(e.text.iter().flat_map(|l| &l.items).find(|i| i.id == title).map(|i| i.at), Some(7.0));
         // Not a 360 cut, nor the only one left.
         let ride = e.apply(&add("ride.OSV", 0.0, 3.0)).unwrap().made.unwrap();
         assert!(e.apply(&Op::Item(ItemOp::LiftCut { cut: ride, lane: 0 })).is_err());

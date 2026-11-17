@@ -459,6 +459,15 @@ Steps:
   `omnix stinger save` makes one from a file's span (`PLAN-NEXT.md`, 6). Also a «white noise»
   transition of our own: noise on the picture and hiss in the sound,
   generated, no file needed.
+  **Decided (user, 2026-11-17), a milestone of its own, «Стінгери»,
+  after «Додаткові матеріали»:** packs are fetched or dropped in Dailix
+  as a fifth kind, «Stinger pack», into one shared library (beside the
+  LUTs and templates, not a trip), each with its licence line; beside a
+  pack «→ Cut in Omnix» opens Omnix's stinger window: its player with
+  I/O, each piece named, its mode (inserted or over the join), its
+  blend and its sound, tried on a real join, «Save as transition» with
+  the licence inside the template. Cutting is Omnix's alone (its GPU
+  blend and sound; no second player with I/O in Dailix).
 - **25e. 360 looks:** a whip round the sphere, little-planet zoom,
   sphere roll; wait for 360 footage (the camera not before ~2027-02).
 - **25f. The transitions lane** (checked 2026-11-09; user, 2026-11-01:
@@ -1766,7 +1775,7 @@ whenever a better grouping shows. `ROADMAP.md` shows the same as cards (field
    designed as one.
 5. **Ритм і переходи**: 25a basic transitions with quick placement →
    25g a look's settings → 25b edge transitions → 25c templates → 25f
-   the lane (all built 2026-11-08) → 25d stingers → 25e 360 looks (with
+   the lane (all built 2026-11-08) → (25d stingers: milestone 6b) → 25e 360 looks (with
    footage); 13 beats later (the user, 2026-11-09: re-cutting can be done
    in Dailix, not the most needed now).
 6. **Додаткові матеріали** (user, 2026-11-11: filling a project with
@@ -1774,6 +1783,10 @@ whenever a better grouping shows. `ROADMAP.md` shows the same as cards (field
    (yt-dlp), pictures dragged in or by link, converted to the format the
    project keeps (JPEG, WebP → PNG and so on), each with its licence in
    `LICENSES.md`.
+6b. **Стінгери** (user, 2026-11-17: a milestone of its own, next after
+   «Додаткові матеріали»): 25d — stinger packs fetched by Dailix into a
+   shared library, cut into templates in an Omnix window, put on a join
+   in a click, inserted or over the join; the white-noise transition.
 7. **Зручний таймлайн** (timeline ease, runs beside 1 in small packs): 10
    two modes → 9 pack 1 (with 7) → 5 markers → 9 click routes → 9 snapping
    → 9 skimmer on the timeline (needs 10 for S; in the bin 71a replaces it) → 9 action bar → 9 typed time and UI scale

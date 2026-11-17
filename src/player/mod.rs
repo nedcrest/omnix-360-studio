@@ -427,6 +427,10 @@ enum Message {
     LaneSync(crate::overlay::Track, usize, bool),
     /// An overlay's in (`true`) or out edge dragged to own time `t`.
     OverlayTrim(crate::overlay::ItemRef, bool, f64),
+    /// A video overlay slipped (Alt-drag, gap 4): its own time from `t`.
+    OverlaySlip(crate::overlay::ItemRef, f64),
+    /// A video overlay's file read (its length, its frames for the block).
+    OverlayVideoLoaded(Arc<Result<Media, String>>),
     /// To an overlay keyframe's edit time.
     OverlayJump(f64),
     /// An overlay's effect keyframe (`true`) or motion keyframe dragged to
@@ -731,6 +735,8 @@ struct App {
     /// The video items' frames (gap 4), a feed on its own thread each, for
     /// those at the playhead: by item, its file and its dress.
     overlay_videos: std::cell::RefCell<crate::overlay_video::Feeds>,
+    /// Video overlays' files being read into the library.
+    overlay_video_loading: std::collections::HashSet<PathBuf>,
     /// Their timeline thumbnails.
     overlay_thumbs: std::collections::HashMap<String, timeline::Thumb>,
     /// The selected text overlay's words as edited in the panel, and which
@@ -1016,6 +1022,7 @@ impl App {
             meter: Default::default(),
             overlay_pictures: Default::default(),
             overlay_videos: Default::default(),
+            overlay_video_loading: Default::default(),
             overlay_thumbs: Default::default(),
             text_content: Default::default(),
             text_of: None,
@@ -1241,7 +1248,7 @@ impl App {
             self.auto_key(before);
         }
         self.keep_hand_view(before);
-        let task = Task::batch([task, self.load_overlay_pictures(), self.load_cut_waves(), self.read_beats()]);
+        let task = Task::batch([task, self.load_overlay_pictures(), self.load_overlay_videos(), self.load_cut_waves(), self.read_beats()]);
         self.settle_look();
         self.settle_text();
         self.follow_crossfade();
@@ -1410,7 +1417,7 @@ impl App {
                 Task::none()
             }
             m @ (Message::LookDone | Message::Aim(_) | Message::Framing { .. } | Message::KeyMove { .. } | Message::KeyAdd | Message::KeyDelete | Message::KeyEase { .. } | Message::KeyFollow { .. } | Message::Stab { .. } | Message::Projection { .. } | Message::KeyJump { .. } | Message::Look { .. } | Message::Zoom { .. } | Message::Fov { .. } | Message::AngleInput { .. } | Message::AngleDone | Message::AngleScrubStart { .. } | Message::AngleScrubDone | Message::AngleScrub { .. } | Message::AngleNudge { .. } | Message::AngleArrow { .. } | Message::Source { .. } | Message::RollingShutter { .. } | Message::FullOnPause { .. } | Message::ResetView) => self.on_framing(m),
-            m @ (Message::AddOverlay | Message::OverlayPicked { .. } | Message::OverlaySelect { .. } | Message::OverlayMove { .. } | Message::OverlayToLane(..) | Message::OverlayTrim { .. } | Message::OverlayJump { .. } | Message::OverlayKeyMove { .. } | Message::OverlayPicture { .. } | Message::AddText | Message::AddBars | Message::LaneAdd(_) | Message::LaneRemove(..) | Message::LaneActive(..) | Message::LaneRename(..) | Message::LaneName(..) | Message::LaneHide(..) | Message::LaneSync(..)) => self.on_overlay_ui(m),
+            m @ (Message::AddOverlay | Message::OverlayPicked { .. } | Message::OverlaySelect { .. } | Message::OverlayMove { .. } | Message::OverlayToLane(..) | Message::OverlayTrim { .. } | Message::OverlaySlip(..) | Message::OverlayVideoLoaded(_) | Message::OverlayJump { .. } | Message::OverlayKeyMove { .. } | Message::OverlayPicture { .. } | Message::AddText | Message::AddBars | Message::LaneAdd(_) | Message::LaneRemove(..) | Message::LaneActive(..) | Message::LaneRename(..) | Message::LaneName(..) | Message::LaneHide(..) | Message::LaneSync(..)) => self.on_overlay_ui(m),
             m @ (Message::CutVoice(..) | Message::CutVoiceMeasured(..) | Message::CutSpeech(..) | Message::SheetVoices(_) | Message::SheetVoicesMeasured(_)) => self.on_cut_voice(m),
             m @ (Message::TrimToEnd(_) | Message::JoinPieces(_) | Message::CutSpeed(..) | Message::CutTape(..) | Message::LaneScale(..)) => {
                 self.on_mending(m);

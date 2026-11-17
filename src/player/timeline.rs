@@ -247,6 +247,9 @@ pub struct OverlayBlock {
     pub item: crate::overlay::Item,
     pub label: String,
     pub thumb: Option<Thumb>,
+    /// A video's frames by its own time (gap 4), drawn along it as a
+    /// cut's are; empty for a picture or text.
+    pub frames: Vec<(f64, Handle)>,
 }
 
 impl OverlayBlock {
@@ -1725,6 +1728,9 @@ enum OverlayDrag {
     Move { item: usize, x0: f32, at: f64, per_px: f64, lane: usize, aim: f64, moved: bool },
     /// An edge, at own time `from` when pressed.
     Trim { item: usize, start: bool, x0: f32, from: f64, per_px: f64 },
+    /// A video slipped (Alt held, gap 4): its own time starting at `from`
+    /// when pressed.
+    Slip { item: usize, x0: f32, from: f64, per_px: f64 },
     /// A keyframe mark: item `item`'s effect keyframe `key` (`effects`) or
     /// motion keyframe, to another time.
     Key { item: usize, effects: bool, key: usize },
@@ -1865,6 +1871,10 @@ impl OverlayLane {
             OverlayHit::Edge { item, start } => {
                 let o = &self.blocks()[item];
                 *drag = OverlayDrag::Trim { item, start, x0: p.x, from: if start { o.item.start } else { o.item.start + o.len() }, per_px };
+                Message::OverlaySelect(Some(self.r(item)))
+            }
+            OverlayHit::Item(item) if t.held.alt() && self.blocks()[item].item.is_video() => {
+                *drag = OverlayDrag::Slip { item, x0: p.x, from: self.blocks()[item].item.start, per_px };
                 Message::OverlaySelect(Some(self.r(item)))
             }
             OverlayHit::Item(item) => {
@@ -2121,6 +2131,7 @@ impl OverlayLane {
         // A hidden lane's items faint: they aren't in the picture.
         let colour = if self.head().hidden { colour.scale_alpha(0.35) } else { colour };
         coloured_block(frame, (l, r), (top, h), colour, selected);
+        video_frames(frame, o, (l, r), (top, h), bounds);
         belonging(frame, t, theme, (l, r), (top, h), (o.item.id, o.item.group));
         if selected {
             // A picture or text has no end of its own: footage both ways
@@ -2139,7 +2150,14 @@ impl OverlayLane {
                 text_x += w + 2.0;
             }
         }
-        if r - text_x > o.label.chars().count() as f32 * 6.0 + 12.0 {
+        // A video's name on a dark tag over its frames, as a cut's (black
+        // text didn't read on them).
+        if !o.frames.is_empty() {
+            let label = format!("{} · {}", o.label, seconds(o.len()));
+            if r - l > label.chars().count() as f32 * 5.5 + 20.0 && h >= 16.0 {
+                name_tag(frame, (l + 6.0, top + (h - 15.0) / 2.0), 15.0, &label, 11.0, 5.5);
+            }
+        } else if r - text_x > o.label.chars().count() as f32 * 6.0 + 12.0 {
             frame.fill_text(Text {
                 content: o.label.clone(),
                 position: Point::new(text_x, top + h / 2.0),
@@ -2205,6 +2223,7 @@ impl canvas::Program<Message> for OverlayLane {
                         let o = &self.blocks()[item];
                         snapped(t.snap(&[o.item.at - o.item.start + own_t], *per_px, |of| of == Of::Item(track, self.2, item)), |by| Message::OverlayTrim(self.r(item), start, own_t + by))
                     }
+                    OverlayDrag::Slip { item, x0, from, per_px } => Message::OverlaySlip(self.r(*item), slipped(*from, x - *x0, *per_px)),
                     OverlayDrag::Key { item, effects, key } => {
                         let o = &self.blocks()[*item];
                         let at = self.0.t(x, bounds).clamp(o.item.at, o.item.at + o.len());
@@ -2296,6 +2315,7 @@ impl canvas::Program<Message> for OverlayLane {
             }),
             OverlayDrag::Move { lane, .. } if lane != self.2 => Some(format!("→ {}", OverlayLane(self.0.clone(), self.1, lane).tag_name(self.name().0).trim_start_matches("▾ "))),
             OverlayDrag::Move { item, at, .. } => self.blocks().get(item).map(|o| format!("{} · at {}", signed(o.item.at - at), dailix_sheet::clock(o.item.at, 1))),
+            OverlayDrag::Slip { item, from, .. } => self.blocks().get(item).map(|o| format!("{} · shows {}–{}", signed(o.item.start - from), dailix_sheet::clock(o.item.start, 1), dailix_sheet::clock(o.item.end, 1))),
             _ => None,
         };
         // Over another lane the pointer is outside this one: said at the
@@ -2311,7 +2331,7 @@ impl canvas::Program<Message> for OverlayLane {
     fn mouse_interaction(&self, (drag, _): &(OverlayDrag, u64), bounds: Rectangle, cursor: mouse::Cursor) -> mouse::Interaction {
         match drag {
             OverlayDrag::Trim { .. } => mouse::Interaction::ResizingHorizontally,
-            OverlayDrag::Move { .. } | OverlayDrag::Key { .. } | OverlayDrag::Auto(..) => mouse::Interaction::Grabbing,
+            OverlayDrag::Move { .. } | OverlayDrag::Key { .. } | OverlayDrag::Auto(..) | OverlayDrag::Slip { .. } => mouse::Interaction::Grabbing,
             OverlayDrag::None => cursor.position_in(bounds).map_or_else(mouse::Interaction::default, |p| self.hit(p, bounds).pointer()),
         }
     }
@@ -2359,6 +2379,44 @@ impl canvas::Program<Message> for Pictures {
         }
         vec![frame.into_geometry()]
     }
+}
+
+/// Where a slipped video's own time starts, dragged `by_px` from `from`:
+/// dragged right, the footage moves right with the pointer, so what shows
+/// starts earlier (as in other editors); never before its file's start.
+fn slipped(from: f64, by_px: f32, per_px: f64) -> f64 {
+    (from - by_px as f64 * per_px).max(0.0)
+}
+
+/// A video overlay's frames along its block (gap 4), each tile showing
+/// the moment at its middle, as a cut's; within the widget (iced doesn't
+/// clip a canvas's images).
+fn video_frames(frame: &mut Frame, o: &OverlayBlock, (l, r): (f32, f32), (top, h): (f32, f32), bounds: Rectangle) {
+    let inset = 2.0;
+    let th = h - 2.0 * inset;
+    let tw = th * thumbs::SIZE.0 as f32 / thumbs::SIZE.1 as f32;
+    let (cl, cr) = ((l + inset).max(0.0), (r - inset).min(bounds.width));
+    if o.frames.is_empty() || cr <= cl || th < 4.0 {
+        return;
+    }
+    let per_px = o.len() / (r - l) as f64;
+    let near = |t: f64| {
+        let i = o.frames.partition_point(|(at, _)| *at < t);
+        let before = i.checked_sub(1).map(|j| &o.frames[j]);
+        match (before, o.frames.get(i)) {
+            (Some(a), Some(b)) => Some(if t - a.0 < b.0 - t { &a.1 } else { &b.1 }),
+            (a, b) => a.or(b).map(|x| &x.1),
+        }
+    };
+    frame.with_clip(Rectangle::new(Point::new(cl, top + inset), Size::new(cr - cl, th)), |f| {
+        let mut x = l + inset + ((-(l + inset)) / tw).floor().max(0.0) * tw;
+        while x < cr {
+            if let Some(handle) = near(o.item.start + (x + tw / 2.0 - l) as f64 * per_px) {
+                f.draw_image(Rectangle::new(Point::new(x, top + inset), Size::new(tw, th)), canvas::Image::new(handle.clone()));
+            }
+            x += tw;
+        }
+    });
 }
 
 /// A lane's name, pinned at the timeline's left edge over whatever is there,
@@ -3687,10 +3745,19 @@ mod tests {
     }
 
     #[test]
+    fn a_slip_moves_the_footage_with_the_pointer() {
+        // Right by 10 px at 0.1 s a pixel: it shows from a second earlier.
+        assert!((slipped(3.0, 10.0, 0.1) - 2.0).abs() < 1e-9);
+        assert!((slipped(3.0, -10.0, 0.1) - 4.0).abs() < 1e-9);
+        // Not before the file's start.
+        assert_eq!(slipped(0.5, 10.0, 0.1), 0.0);
+    }
+
+    #[test]
     fn a_track_shows_its_lanes_as_a_group() {
         let (mut t, b) = timeline();
         let item = crate::overlay::Item { id: 9, input: "".into(), text: Some(Default::default()), at: 2.0, start: 0.0, end: 4.0, motion: vec![], effects: vec![], bars: None, automation: vec![], kind: None, style: None, group: None };
-        t.texts = vec![vec![OverlayBlock { item, label: "hi".into(), thumb: None }], vec![]];
+        t.texts = vec![vec![OverlayBlock { item, label: "hi".into(), thumb: None, frames: vec![] }], vec![]];
         t.text_auto = vec![vec![], vec![]];
         t.folds.text = false;
         let t = Arc::new(t);
@@ -3724,7 +3791,7 @@ mod tests {
         let lane = |video: f64| {
             let mut t = timeline().0;
             let item = crate::overlay::Item { id: 9, input: "".into(), text: Some(Default::default()), at: 2.0, start: 0.0, end: 4.0, motion: vec![], effects: vec![], bars: None, automation: vec![], kind: None, style: None, group: None };
-            t.texts = vec![vec![OverlayBlock { item, label: "hi".into(), thumb: None }]];
+            t.texts = vec![vec![OverlayBlock { item, label: "hi".into(), thumb: None, frames: vec![] }]];
             t.text_auto = vec![vec![]];
             t.folds.text = false;
             t.video = video;
@@ -3744,7 +3811,7 @@ mod tests {
         let lane_with = |motion| {
             let (mut t, _) = timeline();
             let item = crate::overlay::Item { id: 9, input: "logo.png".into(), text: None, at: 2.0, start: 0.0, end: 4.0, motion, effects: vec![], bars: None, automation: vec![], kind: None, style: None, group: None };
-            t.overlays = vec![vec![OverlayBlock { item, label: "logo".into(), thumb: None }]];
+            t.overlays = vec![vec![OverlayBlock { item, label: "logo".into(), thumb: None, frames: vec![] }]];
             t.folds.overlay = false;
             OverlayLane(Arc::new(t), Track::Overlay, 0)
         };
@@ -3766,7 +3833,7 @@ mod tests {
             let (mut t, _) = timeline();
             let x = AutoClip { param: "x".into(), from: 0.0, to: 4.0, points: vec![AutoPoint { t: 1.0, v: 0.25, ease: Default::default() }], follows: None, animation: None };
             let item = crate::overlay::Item { id: 9, input: "logo.png".into(), text: None, at: 2.0, start: 0.0, end: 4.0, motion: vec![], effects: vec![], bars: None, automation: vec![x], kind: None, style: None, group: None };
-            t.overlays = vec![vec![OverlayBlock { item, label: "logo".into(), thumb: None }]];
+            t.overlays = vec![vec![OverlayBlock { item, label: "logo".into(), thumb: None, frames: vec![] }]];
             (t.overlay_auto, t.folds.overlay, t.folds.overlay_motion, t.folds.overlay_effects) = (vec![params], false, false, !effects_open);
             OverlayLane(Arc::new(t), Track::Overlay, 0)
         };

@@ -186,14 +186,62 @@ impl App {
         (0..self.shown_lanes(track)).map(|l| self.lanes_of(super::automation_ui::LaneOf::Track(track, l))).collect()
     }
 
-    /// The timeline's blocks for lane `l` of `track`.
+    /// A video overlay slipped, or its file read (gap 4).
+    fn on_overlay_video(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::OverlaySlip(r, start) => {
+                if let Some((item, len, most)) = self.edit.item(r).map(|it| (it.id, it.end - it.start, self.file_length(&it.input))) {
+                    self.edit.begin();
+                    self.op(Op::Item(ItemOp::Slip { item, start: start.clamp(0.0, (most - len).max(0.0)), most }));
+                }
+            }
+            Message::OverlayVideoLoaded(read) => {
+                let read = Arc::try_unwrap(read).unwrap_or_else(|a| (*a).clone());
+                match read {
+                    Ok(media) => {
+                        self.overlay_video_loading.remove(&media.input);
+                        if !self.library.iter().any(|m| m.input == media.input) {
+                            return self.take_in(media);
+                        }
+                    }
+                    Err(e) => self.error = Some(format!("Couldn't read a video on the overlay lane: {e}")),
+                }
+            }
+            _ => {}
+        }
+        Task::none()
+    }
+
+    /// The timeline's blocks for lane `l` of `track`: a video's with its
+    /// file's frames and length (gap 4).
     pub(super) fn overlay_blocks(&self, track: crate::overlay::Track, l: usize) -> Vec<timeline::OverlayBlock> {
         self.edit.lane(track, l).map_or_else(Vec::new, |lane| {
             lane.items
                 .iter()
-                .map(|it| timeline::OverlayBlock { item: it.clone(), label: it.name(), thumb: self.overlay_thumbs.get(&it.key()).cloned() })
+                .map(|it| {
+                    let frames = if it.is_video() { self.thumbs.get(&it.input).cloned().unwrap_or_default() } else { Vec::new() };
+                    timeline::OverlayBlock { item: it.clone(), label: it.name(), thumb: self.overlay_thumbs.get(&it.key()).cloned(), frames }
+                })
                 .collect()
         })
+    }
+
+    /// A video overlay's file's length, as read (unknown: as long as a
+    /// picture may be).
+    fn file_length(&self, input: &std::path::Path) -> f64 {
+        self.library.iter().find(|m| m.input == input).map_or(ffmpeg::PICTURE_MOST, |m| m.duration)
+    }
+
+    /// Reads the video overlays' files not read yet, into the library: their
+    /// lengths for trimming and slipping, their frames for the blocks.
+    pub(super) fn load_overlay_videos(&mut self) -> Task<Message> {
+        let todo: Vec<std::path::PathBuf> = self.edit.lanes().flat_map(|l| &l.items).filter(|i| i.is_video()).map(|i| i.input.clone()).filter(|p| !self.library.iter().any(|m| &m.input == p) && !self.overlay_video_loading.contains(p)).collect();
+        let tasks = todo.into_iter().map(|path| {
+            self.overlay_video_loading.insert(path.clone());
+            let opts = self.opts.clone();
+            Task::perform(blocking(move || Media::load(path, &opts, &|_| {}).map_err(|e| format!("{e:#}"))), |r| Message::OverlayVideoLoaded(Arc::new(r)))
+        });
+        Task::batch(tasks.collect::<Vec<_>>())
     }
 }
 
@@ -243,11 +291,15 @@ impl App {
                 }
             }
             Message::OverlayTrim(r, start, t) => {
-                if let Some(item) = self.edit.item(r).map(|it| it.id) {
+                if let Some(it) = self.edit.item(r) {
+                    // A video's out edge stops at its file's end (gap 4).
+                    let most = if it.is_video() { self.file_length(&it.input) - it.start } else { ffmpeg::PICTURE_MOST };
+                    let item = it.id;
                     self.edit.begin();
-                    self.op(Op::Item(ItemOp::Trim { item, end: if start { End::In } else { End::Out }, t, most: ffmpeg::PICTURE_MOST }));
+                    self.op(Op::Item(ItemOp::Trim { item, end: if start { End::In } else { End::Out }, t, most }));
                 }
             }
+            m @ (Message::OverlaySlip(..) | Message::OverlayVideoLoaded(_)) => return self.on_overlay_video(m),
             Message::OverlayJump(at) => {
                 self.follow = true;
                 if let Some((i, t)) = self.edit.locate(at) {

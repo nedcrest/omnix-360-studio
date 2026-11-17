@@ -668,6 +668,11 @@ pub struct Overlays<'a> {
     lanes: Vec<&'a Lane>,
     /// Each item's picture, by its `Item::key`.
     pictures: Vec<(String, Arc<Picture>)>,
+    /// Each video item's frames (gap 4), by its place in `lanes` (lane,
+    /// item), started when first drawn.
+    videos: std::sync::Mutex<std::collections::HashMap<(usize, usize), crate::overlay_video::VideoFeed>>,
+    size: (usize, usize),
+    fps: f64,
     fades: crate::project::Fades,
     length: f64,
 }
@@ -677,8 +682,13 @@ impl<'a> Overlays<'a> {
     /// (none drawn bigger than the frame needs more); `fades` and the
     /// edit's `length` darken them with the picture under them.
     pub fn new(lanes: Vec<&'a Lane>, size: (usize, usize), fades: crate::project::Fades, length: f64) -> Result<Self> {
+        Self::at_rate(lanes, size, 30.0, fades, length)
+    }
+
+    /// As `new`, its videos' frames at `fps` (the export's).
+    pub fn at_rate(lanes: Vec<&'a Lane>, size: (usize, usize), fps: f64, fades: crate::project::Fades, length: f64) -> Result<Self> {
         let mut pictures: Vec<(String, Arc<Picture>)> = Vec::new();
-        for item in lanes.iter().flat_map(|l| &l.items) {
+        for item in lanes.iter().flat_map(|l| &l.items).filter(|i| !i.is_video()) {
             let key = item.key();
             if !pictures.iter().any(|(k, _)| *k == key) {
                 let (picture, missing) = item.picture(2 * size.0.max(size.1), size.1)?;
@@ -688,7 +698,7 @@ impl<'a> Overlays<'a> {
                 pictures.push((key, Arc::new(picture)));
             }
         }
-        Ok(Overlays { lanes, pictures, fades, length })
+        Ok(Overlays { lanes, pictures, videos: Default::default(), size, fps, fades, length })
     }
 
     /// Whether anything shows at edit time `t`.
@@ -699,15 +709,46 @@ impl<'a> Overlays<'a> {
     /// Draws what shows at edit time `t` over `frame`.
     pub fn draw(&self, frame: &mut Frame, t: f64) {
         let black = self.fades.black(t, self.length);
-        for item in self.lanes.iter().filter_map(|l| l.at(t).map(|(_, it)| it)) {
-            let key = item.key();
-            let picture = &self.pictures.iter().find(|(k, _)| *k == key).unwrap().1;
+        for (n, (i, item)) in self.lanes.iter().enumerate().filter_map(|(n, l)| l.at(t).map(|at| (n, at))) {
+            let frame_of_video;
+            let picture = if item.is_video() {
+                match self.video_frame((n, i), item, t) {
+                    Ok(p) => {
+                        frame_of_video = p;
+                        &frame_of_video
+                    }
+                    Err(e) => {
+                        eprintln!("{}: {e:#}", item.input.display());
+                        continue;
+                    }
+                }
+            } else {
+                let key = item.key();
+                &self.pictures.iter().find(|(k, _)| *k == key).unwrap().1
+            };
             let styled = item.style.as_ref().map(|s| picture.styled(&s.spec(), item.local(t) as f32));
             let picture = styled.as_ref().unwrap_or(picture);
             for (spot, grade) in spots(item, t) {
                 composite(frame, picture, &spot.quad(picture, (frame.width, frame.height)), &grade, black);
             }
         }
+    }
+}
+
+impl Overlays<'_> {
+    /// Video item `item` (at `place` in the lanes)'s frame at edit time
+    /// `t`, dressed as it's asked to be.
+    fn video_frame(&self, place: (usize, usize), item: &Item, t: f64) -> Result<Arc<Picture>> {
+        let mut feeds = self.videos.lock().unwrap();
+        let feed = match feeds.entry(place) {
+            std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+            std::collections::hash_map::Entry::Vacant(e) => e.insert(crate::overlay_video::VideoFeed::new(&item.input, (self.size.0 as u32, self.size.1 as u32), self.fps)?),
+        };
+        let frame = feed.frame_at(item.local(t))?;
+        Ok(match item.kind {
+            Some(kind) => Arc::new(crate::dress::dress(&frame, kind)),
+            None => frame,
+        })
     }
 }
 
@@ -723,7 +764,7 @@ pub struct Burn<'a> {
 impl<'a> Burn<'a> {
     /// With no lanes it passes frames on.
     pub fn new(out: &'a mut dyn FrameSink, lanes: Vec<&'a Lane>, size: (usize, usize), fps: f64, fades: crate::project::Fades, length: f64) -> Result<Self> {
-        Ok(Burn { out, overlays: Overlays::new(lanes, size, fades, length)?, fps, n: 0 })
+        Ok(Burn { out, overlays: Overlays::at_rate(lanes, size, fps, fades, length)?, fps, n: 0 })
     }
 }
 

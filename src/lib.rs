@@ -33,6 +33,7 @@ mod loudness;
 mod lut;
 mod mask;
 mod overlay;
+mod overlay_video;
 mod player;
 /// Omnix's player for another program's window (Dailix).
 pub use player::viewer;

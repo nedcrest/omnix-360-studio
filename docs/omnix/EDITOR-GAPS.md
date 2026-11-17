@@ -1457,6 +1457,27 @@ was filmed (its name's date, else the file's), with a sidecar; the
 originals only read. The rest of ingest (cards, phones, analysis,
 proxies) stays gap 74.
 
+### 121. An MCP server: any AI agent edits in Omnix and chooses in Dailix — medium (user, 2026-11-17)
+
+The first stranger to star Omnix works on the same idea for VEGAS Pro
+(a plan for an MCP server over its scripting API, not built). Omnix has
+what such a server needs already: the operations core an AI drives
+(`omnix describe`, `apply`, `ops-schema`, `looks`, `from-sheet`, the
+export), and Dailix its marking's ops and `dailix tmp`. A thin MCP
+server over them lets any agent (Claude Desktop, Claude Code, others)
+read an edit, change it by ops, export it, without being told the
+command line first.
+
+The user has a Python MCP server of his own as a pattern
+(`~/dh_dev/mcp-codebase`: the official SDK, stdio, a module per tool,
+loaded lazily); it's a work project, so only its shape is taken, no
+code. Proposed: in Rust, as `omnix mcp` (and `dailix mcp`) in the same
+binary, so a user installs nothing more; tools mapped one-to-one onto
+the ops and their schemas; a test that drives a project through it.
+To weigh before building: the Rust MCP crate (rmcp) or a small JSON-RPC
+of our own; which tools first (describe, apply, ops-schema, export).
+Milestone «ШІ-монтаж».
+
 ### 118. One curve window for any automation — idea, medium (user, 2026-11-16)
 
 The user, after the speed window's playback was worked through: maybe

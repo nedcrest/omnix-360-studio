@@ -96,6 +96,11 @@ pub fn sidecar_source(path: &Path) -> Option<String> {
 /// its «Add videos…» take as videos (one list, not three).
 pub const VIDEO_EXT: &[&str] = &["mp4", "mov", "mkv", "m4v", "avi", "mts", "webm", "osv", "insv"];
 
+/// Sound files' and pictures' endings, as the bin lists them and Dailix
+/// takes them in.
+pub const SOUND_EXT: &[&str] = &["mp3", "flac", "wav", "m4a", "aac", "ogg", "opus", "wma"];
+pub const PICTURE_EXT: &[&str] = &["png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff"];
+
 /// Whether `path` ends as a video does (in any capitals).
 pub fn is_video(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| VIDEO_EXT.contains(&e.to_lowercase().as_str()))

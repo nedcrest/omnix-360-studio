@@ -33,6 +33,29 @@ Videos added to a trip, each under the day it was filmed (its name's date, else 
 | `<FILES>` |  |
 | `--day <DAY>` | The day to put them under instead (YYYY-MM-DD) |
 
+## `dailix fetch`
+
+Outside material into a trip by link (Omnix gap 100): video, music or a sound effect through yt-dlp, a picture read by ffmpeg (as PNG); into its folder, with a line in its LICENSES.md
+
+| Argument | What it is |
+|---|---|
+| `<TRIP>` |  |
+| `<URL>` |  |
+| `--kind <KIND>` | (default: video) (one of: video, music, sfx, picture) |
+| `--from <FROM>` | Only from here (`0:12`, `1:02:03`, seconds) |
+| `--to <TO>` | Only to here |
+| `--name <NAME>` | The file's name (default: the source's title) |
+
+## `dailix take`
+
+Files taken into a trip as outside material: each into its folder by its ending (a sound up to 30 s is a sound effect, else music; pictures as PNG) or as `--kind`, with a licence line to fill in
+
+| Argument | What it is |
+|---|---|
+| `<TRIP>` |  |
+| `<FILES>` |  |
+| `--kind <KIND>` | (one of: video, music, sfx, picture) |
+
 ## `dailix tmp`
 
 The TMP place (gap 117): its videos by day and where each went; filing them into a trip

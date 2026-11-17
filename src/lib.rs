@@ -83,6 +83,11 @@ pub use fsutil::{AppDir, DAILIX, app_dir, dailix_projects, dailix_settings, proj
 pub mod sound {
     pub use crate::ffmpeg::tool;
 
+    /// How long `file` plays, seconds (ffprobe).
+    pub fn duration(file: &std::path::Path) -> anyhow::Result<f64> {
+        crate::ffmpeg::duration(file)
+    }
+
     /// `file`'s whole loudness, LUFS; none where it's silent.
     pub fn loudness(file: &std::path::Path) -> anyhow::Result<Option<f64>> {
         crate::loudness::measure(file, 0.0, 86_400.0, None)

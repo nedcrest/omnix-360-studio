@@ -77,8 +77,8 @@ pub(super) const SECTIONS: [(&str, Kind, &[&str]); 6] = [
 ];
 
 pub(super) const CLIP_EXT: &[&str] = dailix_sheet::footage::VIDEO_EXT;
-pub(super) const SOUND_EXT: &[&str] = &["mp3", "flac", "wav", "m4a", "aac", "ogg", "opus", "wma"];
-pub(super) const PICTURE_EXT: &[&str] = &["png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff"];
+pub(super) const SOUND_EXT: &[&str] = dailix_sheet::footage::SOUND_EXT;
+pub(super) const PICTURE_EXT: &[&str] = dailix_sheet::footage::PICTURE_EXT;
 
 /// Extensions for a file dialog's filter: upper case too, as the filter is
 /// exact on Linux.

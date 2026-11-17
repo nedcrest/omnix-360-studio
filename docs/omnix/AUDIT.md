@@ -1,5 +1,44 @@
 # Audits — the lists to work off
 
+## Small audit of 2026-11-17 (video on the overlay lane, outside material, TMP)
+
+Two review agents: Omnix since `e7859a2`, Dailix since `c75a5a1`.
+
+Fixed (Omnix through `ae227bc`, Dailix `d0677b0` through its
+«One list of kinds» commit): lifting a cut left sync-locked lanes behind;
+the player's video feed lost wake-ups and kept redrawing for a file it
+couldn't read; the export retried an unreadable video every frame and
+kept every video's decoder; a sound sought near its end restarted; a
+video item slipped past a file whose length wasn't read; two dropped
+files with one name overwrote each other; yt-dlp's skipped name took a
+new licence line; a URL could be a yt-dlp option; fetches had no
+timeout; «%(…)» in a parent folder; control characters in LICENSES.md;
+a drop ended a running fetch; two cameras' same-named videos never
+archived; an identical twin pointed at a moved copy; real names in the
+public gaps; duplicated facts (360 endings, the lift check, the kinds,
+the kind of a file); two functions over 80 lines; F1 keys.
+
+Checked, not a bug: `describe` does say a video's span («own time
+2.00-6.00 s (of its file)»).
+
+Left, and where it belongs:
+- No test renders a video item through both the player (`Live`, dressed,
+  1280×720 at 30 fps) and the CPU export at the export's size and rate:
+  add one beside `the_exports_overlays_draw…` when `overlay_video.rs` is
+  next touched.
+- `framing_key` has no test for Q with the bin's player open (keys.rs).
+- `a_lifted_cut_leaves…` tests «the only cut» through «the last cut»'s
+  refusal; split them with the next change to `items.rs`.
+- Dailix: the sorter's queue filter (`both || (stage==Archived)==free`,
+  sorter_archive.rs) is a rule in a handler: `archive::queue`, tested,
+  when that file is next touched.
+- Dailix: a fetch that ends after leaving its trip says «Into the trip»
+  without naming it; no cancel button for a running fetch (timeouts
+  only); `fetch::seconds` takes `1e3` and `0:75`; the sorter's three
+  dialogs read file sizes on every redraw.
+- A failed video feed says nothing in the window (stderr only): show it
+  on the item with the next player change.
+
 ## Small audit of 2026-11-15 (the time seam, speed, the lanes' scale, paste)
 
 Two review agents: Omnix since `1568254` (Dailix since `76734ae`: its

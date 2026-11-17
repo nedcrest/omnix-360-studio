@@ -24,7 +24,7 @@ by link need nothing more.
    otherwise the source's title is used.
 5. Select **Fetch**.
 
-![The Outside material view: the link with its kind, from, to, name and Fetch; the place to drop files; a column for each kind, each file with its licence and author or «licence to check».](img/dailix-outside.png)
+![The Outside material view: the link with Fetch, its kind, from, to and name; the place to drop files; a column for each kind; a film open in the player at the right.](img/dailix-outside.png)
 
 The top bar says how far it is. When it's done, a line under the bar
 names the new file.
@@ -44,6 +44,21 @@ up to 30 seconds long is a sound effect; a longer one is music.
 
 The file is copied. A file with the same name in that folder is never
 written over: the new one becomes `name-2`.
+
+## Look and listen
+
+Select a file in its column: it opens at the right.
+
+- A video plays in the player. **▶** or **Space** plays and pauses it;
+  drag the bar to go through it.
+- A sound shows as its waveform. **▶** or **Space** plays and pauses
+  it; select a place on the waveform, or drag along it, to go there.
+- A picture shows as it is.
+
+**✕** closes it. A file shows in the column of what it is: a picture
+someone put in the videos' folder is with the pictures.
+
+![A song in the player: its waveform, the pause button, 0:01.5 of 2:49.5; the song framed in the Music column.](img/dailix-outside-sound.png)
 
 ## The licences
 

@@ -1727,8 +1727,10 @@ dropped on a trip's page by their ending (a sound ≤30 s an effect),
 pictures as PNG, never over a file; a dropped file's line names only
 its file. The trip's page: a card «Outside material» (what comes in, the
 count, licences to check) opening a view of its own (the user,
-2026-11-17): the link form, a drop place, each kind's files with their
-licence lines; the bar's «fetching N%». `dailix fetch`
+2026-11-17): the link form, a drop place, each kind's files (by what each file is,
+a sound by its folder) with their licence lines, and a player at the
+right for the file picked (a video in Omnix's player, a sound as its
+waveform through `viewer::Sound`, a picture); the bar's «fetching N%». `dailix fetch`
 and `dailix take`. The folder names live once in `dailix_sheet::layout`.
 Not yet: cookies for age-gated videos (grab.py had them; left out as
 the user's own session). Guide: `docs/guide/outside.md`.

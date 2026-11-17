@@ -75,7 +75,7 @@ impl VideoFeed {
 fn picture_of(frame: &crate::stitch::Frame) -> Picture {
     let px = frame.width * frame.height;
     let mut rgba = Vec::with_capacity(px * 4);
-    for p in frame.rgb.chunks_exact(3).take(px) {
+    for p in frame.rgb.as_chunks::<3>().0.iter().take(px) {
         rgba.extend_from_slice(&[p[0], p[1], p[2], 255]);
     }
     Picture { width: frame.width, height: frame.height, rgba, natural: None, order: None }

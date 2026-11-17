@@ -59,6 +59,7 @@ pub mod desktop;
 pub mod sibling;
 pub mod transition;
 mod template;
+pub mod stinger;
 mod style;
 mod autocolour;
 mod automation;

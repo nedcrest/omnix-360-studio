@@ -321,6 +321,10 @@ fn look_lines(c: &crate::project::Cut) -> Vec<String> {
         let look = c.transition.map_or("dissolve".to_owned(), key_of);
         lines.push(format!("join before: {look} over {:.2} s{}", c.crossfade, settings(&c.transition_params)));
     }
+    if let Some(s) = &c.stinger {
+        let name = s.file.file_name().unwrap_or_default().to_string_lossy();
+        lines.push(format!("join before: stinger {name} {:.2}-{:.2} s (cut point {:.2} s), {}, sound {:+.1} dB", s.start, s.end, s.cut_at, s.blend.name(), s.level));
+    }
     for (side, edge) in [("in", &c.edge_in), ("out", &c.edge_out)] {
         if let Some(e) = edge {
             lines.push(format!("{side}: {} {:.2} s{}", key_of(e.look), e.seconds, settings(&e.params)));

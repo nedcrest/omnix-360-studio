@@ -72,6 +72,10 @@ pub enum CutOp {
     /// How its crossfade looks (`transition::Look`); none: a dissolve.
     /// The first cut has no join before it.
     Transition { cut: Id, look: Option<crate::transition::Look> },
+    /// A stinger over the join before it (gap 25d), none to take it off:
+    /// on a plain join (no overlap or look there), fitting between the
+    /// two cuts (`stinger::fits`).
+    Stinger { cut: Id, #[serde(default)] stinger: Option<crate::stinger::Stinger> },
     /// One of its look's own settings (`Look::knobs`, by key) to `value`;
     /// none: back to the default.
     TransitionKnob { cut: Id, key: String, value: Option<f32> },
@@ -164,6 +168,7 @@ pub(super) fn apply(p: &mut Project, op: &CutOp) -> Result<Outcome, OpError> {
             said(format!("cut #{cut}: its own sound {} speech", if on { "is" } else { "isn't" }))
         }
         &CutOp::Transition { cut, look } => transition(p, cut, look),
+        CutOp::Stinger { cut, stinger } => set_stinger(p, *cut, stinger.as_ref()),
         CutOp::TransitionKnob { cut, key, value } => {
             let i = find(p, *cut)?;
             let look = p.cuts[i].transition.ok_or_else(|| OpError::Invalid(format!("cut #{cut}'s join has no look to set")))?;
@@ -187,6 +192,9 @@ pub(super) fn apply(p: &mut Project, op: &CutOp) -> Result<Outcome, OpError> {
         CutOp::EdgeKnob { cut, end, key, value } => edge_knob(p, *cut, *end, key, *value),
         &CutOp::Crossfade { cut, seconds } => {
             let i = find(p, cut)?;
+            if seconds > 0.0 && p.cuts[i].stinger.is_some() {
+                return Err(OpError::Invalid(format!("cut #{cut}'s join has a stinger: take it off for an overlap")));
+            }
             p.set_crossfade(i, seconds);
             said(format!("cut #{cut}: crossfade {:.2} s", p.cuts[i].crossfade))
         }
@@ -433,12 +441,34 @@ fn transition(p: &mut Project, cut: Id, look: Option<crate::transition::Look>) -
     if look.is_some_and(|l| l.is_edge()) {
         return Err(OpError::Invalid(format!("{} is an edge look: Edge puts it on a cut's start or end", look.unwrap().name())));
     }
+    if look.is_some() && p.cuts[i].stinger.is_some() {
+        return Err(OpError::Invalid(format!("cut #{cut}'s join has a stinger: take it off for a look")));
+    }
     // The settings were the old look's.
     if p.cuts[i].transition != look {
         p.cuts[i].transition_params.clear();
     }
     p.cuts[i].transition = look;
     said(format!("cut #{cut}: transition {}", look.map_or("dissolve", |l| l.name())))
+}
+
+/// `Stinger`: a stinger over the join before cut `cut`, or none.
+fn set_stinger(p: &mut Project, cut: Id, stinger: Option<&crate::stinger::Stinger>) -> Result<Outcome, OpError> {
+    let i = find(p, cut)?;
+    let Some(s) = stinger else {
+        p.cuts[i].stinger = None;
+        return said(format!("cut #{cut}: no stinger on its join"));
+    };
+    if i == 0 {
+        return Err(OpError::Invalid(format!("cut #{cut} is the first: no join before it")));
+    }
+    s.check().map_err(OpError::Invalid)?;
+    if p.cuts[i].crossfade > 0.0 || p.cuts[i].transition.is_some() {
+        return Err(OpError::Invalid(format!("cut #{cut}'s join has an overlap or a look: a stinger goes on a plain join")));
+    }
+    crate::stinger::fits(p.cuts[i - 1].edit_len(), p.cuts[i].edit_len(), s.cut_at, s.len()).map_err(OpError::Invalid)?;
+    p.cuts[i].stinger = Some(s.clone());
+    said(format!("cut #{cut}: stinger {} {:.2}-{:.2} s on its join, cut point at {:.2} s", s.file.file_name().unwrap_or_default().to_string_lossy(), s.start, s.end, s.cut_at))
 }
 
 /// A look on cut `cut`'s start or end.
@@ -973,6 +1003,29 @@ mod tests {
         assert!(e.cuts[0].speech);
         let sources = crate::duck::sources(&e);
         assert_eq!(sources.iter().map(|s| s.file.clone()).collect::<Vec<_>>(), [std::path::PathBuf::from("a.mp4")], "its own sound counted as speech");
+        check(&e).unwrap();
+    }
+
+    #[test]
+    fn a_stinger_goes_on_a_plain_join_it_fits_and_keeps_overlaps_off() {
+        use crate::stinger::{Blend, Stinger};
+        let mut e = Edit::default();
+        let a = e.apply(&add("a.mp4", 4.0, Place::End)).unwrap().made.unwrap();
+        let b = e.apply(&add("b.mp4", 4.0, Place::End)).unwrap().made.unwrap();
+        let leak = Stinger { file: "leaks.mp4".into(), start: 10.0, end: 12.0, cut_at: 0.8, blend: Blend::Screen, level: -6.0 };
+        let put = |s: Option<Stinger>| Op::Cut(CutOp::Stinger { cut: b, stinger: s });
+        assert!(e.apply(&Op::Cut(CutOp::Stinger { cut: a, stinger: Some(leak.clone()) })).is_err(), "no join before the first");
+        e.apply(&put(Some(leak.clone()))).unwrap();
+        assert_eq!(e.cuts[1].stinger.as_ref(), Some(&leak));
+        // It keeps the join plain; an overlap or a look waits till it's off.
+        assert!(e.apply(&Op::Cut(CutOp::Crossfade { cut: b, seconds: 1.0 })).is_err());
+        assert!(e.apply(&Op::Cut(CutOp::Transition { cut: b, look: Some(crate::transition::Look::Flash) })).is_err());
+        e.apply(&put(None)).unwrap();
+        e.apply(&Op::Cut(CutOp::Crossfade { cut: b, seconds: 1.0 })).unwrap();
+        assert!(e.apply(&put(Some(leak.clone()))).is_err(), "not on an overlap");
+        e.apply(&Op::Cut(CutOp::Crossfade { cut: b, seconds: 0.0 })).unwrap();
+        // Longer than a cut beside it: refused.
+        assert!(e.apply(&put(Some(Stinger { end: 16.0, ..leak.clone() }))).is_err());
         check(&e).unwrap();
     }
 

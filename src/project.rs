@@ -717,6 +717,10 @@ pub struct Cut {
     /// the rest play at their defaults. Cleared when the look changes.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub transition_params: std::collections::BTreeMap<String, f32>,
+    /// A stinger over the join before it (gap 25d), instead of an overlap
+    /// or a look there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stinger: Option<crate::stinger::Stinger>,
     /// The look on its start, from its in point (`Edge`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edge_in: Option<Edge>,
@@ -849,6 +853,7 @@ impl Cut {
             transition_params: Default::default(),
             edge_in: None,
             edge_out: None,
+            stinger: None,
             style: None,
             automation: Vec::new(),
             tracks: Vec::new(),
@@ -1397,6 +1402,9 @@ impl Project {
             if let Some(audio) = cut.audio.as_mut() {
                 *audio = stored(audio, dir);
             }
+            if let Some(s) = cut.stinger.as_mut() {
+                s.file = stored(&s.file, dir);
+            }
             for track in cut.keyframes.tracks_mut() {
                 *track = stored(track, dir);
             }
@@ -1855,6 +1863,9 @@ fn cut_from_file(cut: &mut Cut, n: usize, dir: &Path) -> Result<()> {
     cut.input = resolved(dir, &cut.input);
     if let Some(audio) = cut.audio.as_mut() {
         *audio = resolved(dir, audio);
+    }
+    if let Some(s) = cut.stinger.as_mut() {
+        s.file = resolved(dir, &s.file);
     }
     for track in cut.keyframes.tracks_mut() {
         *track = resolved(dir, track);

@@ -147,6 +147,26 @@ pub enum CutOp {
 /// Two markers closer than this (seconds) are one.
 pub const SAME_MARK: f64 = 1.0 / 60.0;
 
+/// The ops on a join's transitions: its look and settings, the edges'
+/// looks, a template, a stinger over it or put in.
+fn apply_join(p: &mut Project, op: &CutOp) -> Result<Outcome, OpError> {
+    match op {
+        &CutOp::Transition { cut, look } => transition(p, cut, look),
+        CutOp::Stinger { cut, stinger } => set_stinger(p, *cut, stinger.as_ref()),
+        CutOp::InsertStinger { at, stinger } => insert_stinger(p, *at, stinger),
+        CutOp::TransitionKnob { cut, key, value } => {
+            let i = find(p, *cut)?;
+            let look = p.cuts[i].transition.ok_or_else(|| OpError::Invalid(format!("cut #{cut}'s join has no look to set")))?;
+            let said_ = set_knob(look, &mut p.cuts[i].transition_params, key, *value)?;
+            said(format!("cut #{cut}: {said_}"))
+        }
+        &CutOp::Edge { cut, end, look, seconds } => edge(p, cut, end, look, seconds),
+        CutOp::EdgeKnob { cut, end, key, value } => edge_knob(p, *cut, *end, key, *value),
+        CutOp::Template { cut, template } => set_template(p, cut, template),
+        _ => unreachable!("only a join's ops come here"),
+    }
+}
+
 pub(super) fn apply(p: &mut Project, op: &CutOp) -> Result<Outcome, OpError> {
     match op {
         CutOp::Add { input, start, end, place, stabilize, lut } => add(p, input, start, end, place, stabilize, lut),
@@ -172,17 +192,7 @@ pub(super) fn apply(p: &mut Project, op: &CutOp) -> Result<Outcome, OpError> {
             p.cuts[i].speech = on;
             said(format!("cut #{cut}: its own sound {} speech", if on { "is" } else { "isn't" }))
         }
-        &CutOp::Transition { cut, look } => transition(p, cut, look),
-        CutOp::Stinger { cut, stinger } => set_stinger(p, *cut, stinger.as_ref()),
-        CutOp::InsertStinger { at, stinger } => insert_stinger(p, *at, stinger),
-        CutOp::TransitionKnob { cut, key, value } => {
-            let i = find(p, *cut)?;
-            let look = p.cuts[i].transition.ok_or_else(|| OpError::Invalid(format!("cut #{cut}'s join has no look to set")))?;
-            let said_ = set_knob(look, &mut p.cuts[i].transition_params, key, *value)?;
-            said(format!("cut #{cut}: {said_}"))
-        }
-        &CutOp::Edge { cut, end, look, seconds } => edge(p, cut, end, look, seconds),
-        CutOp::Template { cut, template } => set_template(p, cut, template),
+        CutOp::Transition { .. } | CutOp::Stinger { .. } | CutOp::InsertStinger { .. } | CutOp::TransitionKnob { .. } | CutOp::Edge { .. } | CutOp::EdgeKnob { .. } | CutOp::Template { .. } => apply_join(p, op),
         &CutOp::Style { cut, look } => {
             let i = find(p, cut)?;
             set_style(&mut p.cuts[i].style, look)?;
@@ -195,7 +205,6 @@ pub(super) fn apply(p: &mut Project, op: &CutOp) -> Result<Outcome, OpError> {
             let style = p.cuts[i].style.as_mut().ok_or_else(|| OpError::Invalid(format!("cut #{cut} has no style to set")))?;
             said(format!("cut #{cut}: {}", set_knob(style.look, &mut style.params, key, *value)?))
         }
-        CutOp::EdgeKnob { cut, end, key, value } => edge_knob(p, *cut, *end, key, *value),
         &CutOp::Crossfade { cut, seconds } => {
             let i = find(p, cut)?;
             if seconds > 0.0 && p.cuts[i].stinger.is_some() {

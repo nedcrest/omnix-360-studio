@@ -162,3 +162,99 @@ impl<M> shader::Program<M> for Picture {
         gpu::Primitive { rig: self.rig.clone(), shown: self.shown.clone(), camera: self.camera, rig_from_view: self.rig_from_view.clone(), incoming: None, edge: None, style: None, overlays: Vec::new(), scope: None }
     }
 }
+
+/// A sound read for playing in another program's window (Dailix's
+/// outside material, gap 100): its length and the picture of its
+/// loudness. Made by `load_sound`, off the UI thread (blocking: ffprobe
+/// and a decode for the waveform).
+pub struct SoundLoaded {
+    path: std::path::PathBuf,
+    wave: crate::waveform::Waveform,
+}
+
+/// Reads the sound at `path` for playing.
+pub fn load_sound(path: &Path) -> anyhow::Result<SoundLoaded> {
+    let wave = crate::waveform::Waveform::read(path, false)?;
+    Ok(SoundLoaded { path: path.to_owned(), wave })
+}
+
+/// A sound playing through Omnix's audio output, paused, sought: its
+/// clock is where it was started from plus what the device has played.
+pub struct Sound {
+    path: std::path::PathBuf,
+    wave: crate::waveform::Waveform,
+    /// Playing: the device's stream and where in the sound it began.
+    audio: Option<(super::audio::Audio, f64)>,
+    /// Paused: where it stands.
+    held: f64,
+}
+
+/// Where a sound stands: from where it began plus what was heard, while
+/// it plays; where it was held, paused; within its length.
+fn sound_at(playing: Option<(f64, f64)>, held: f64, duration: f64) -> f64 {
+    playing.map_or(held, |(from, heard)| from + heard).clamp(0.0, duration.max(0.0))
+}
+
+impl Sound {
+    pub fn new(loaded: SoundLoaded) -> Sound {
+        Sound { path: loaded.path, wave: loaded.wave, audio: None, held: 0.0 }
+    }
+
+    pub fn duration(&self) -> f64 {
+        self.wave.duration
+    }
+
+    pub fn position(&self) -> f64 {
+        sound_at(self.audio.as_ref().map(|(a, from)| (*from, a.elapsed())), self.held, self.duration())
+    }
+
+    pub fn playing(&self) -> bool {
+        self.audio.is_some()
+    }
+
+    /// Its loudness, 0 to 1, evenly over its length, for drawing.
+    pub fn peaks(&self) -> &[f32] {
+        &self.wave.peaks
+    }
+
+    /// Plays from where it stands (from the start once at its end), or
+    /// pauses there. What went wrong opening the sound, said.
+    pub fn toggle(&mut self) -> Result<(), String> {
+        if self.audio.is_some() {
+            self.held = self.position();
+            self.audio = None;
+            return Ok(());
+        }
+        if self.held >= self.duration() - 0.05 {
+            self.held = 0.0;
+        }
+        let audio = super::audio::Audio::start(&self.path, self.held, 1.0, None).map_err(|e| format!("{e:#}"))?;
+        self.audio = Some((audio, self.held));
+        Ok(())
+    }
+
+    /// To `t` seconds: playing on from there if it was playing.
+    pub fn seek(&mut self, t: f64) -> Result<(), String> {
+        let playing = self.audio.take().is_some();
+        self.held = t.clamp(0.0, self.duration());
+        if playing { self.toggle() } else { Ok(()) }
+    }
+
+    /// Call every screen frame while playing: stops at the end.
+    pub fn tick(&mut self) {
+        if self.audio.is_some() && self.position() >= self.duration() - 1e-3 {
+            self.audio = None;
+            self.held = self.duration();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_sounds_clock_runs_from_where_it_began_and_stays_within_it() {
+        assert_eq!(super::sound_at(Some((2.0, 1.5)), 0.0, 10.0), 3.5);
+        assert_eq!(super::sound_at(None, 4.0, 10.0), 4.0);
+        assert_eq!(super::sound_at(Some((9.0, 3.0)), 0.0, 10.0), 10.0);
+    }
+}

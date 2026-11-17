@@ -194,18 +194,20 @@ User: would split into video tracks and sound tracks.
   overlays are pictures and text only) — a B-roll clip over the talking cut,
   muted, the talk's sound untouched. Worth weighing first: smaller, no
   unlinking. Raised in priority by this ask.
-- **Video on the overlay lane: the sketch agreed (user, 2026-11-17).**
-  A video item on Overlay, drawn as a cut is (its frames, name,
-  length); its edges trim it, Alt-drag slips what of it shows; full
-  frame by default (a cutaway), with the pictures' motion, opacity,
-  effects and dress (picture in picture) as they are; the player and
-  both exports alike. Decided: (1) muted at first, «Its sound» with a
-  level a later step; (2) **Q** puts the bin player's clip (its picked
-  segment or I/O) over the picture at the playhead, as Final Cut's
-  connect; a bin menu item does the same; (3) «Lift to overlay» (a cut
-  off Video onto Overlay over its neighbours, the edit closing up) last
-  in this block. Dailix's B-roll segments go into a bin section, not
-  straight onto the timeline: gap 122.
+- **Video on the overlay lane: built 2026-11-17, waiting for the user's
+  check.** A video item on Overlay, its frames along its block; its
+  edges trim it (the out edge stops at the file's end), Alt-drag slips
+  what of it shows; full frame by default, with the pictures' motion,
+  opacity, effects and dress (picture in picture); the player (a feed
+  per item on its own thread, `overlay_video::Live`) and both exports
+  (`VideoFeed`) alike. Muted. **Q** in the bin's player lays its picked
+  segment (else in point to playhead, else 5 s) at the playhead; a
+  tile's menu lays a whole video; «Lift onto the overlay lane» on a cut
+  takes it off Video, the edit closing up. Ops `AddVideo`, `Slip`,
+  `LiftCut`. Not yet: a 360 clip over the picture, a cutaway's own
+  sound with a level («Its sound»), a lifted cut keeping its looks.
+  Dailix's B-roll segments go into a bin section: gap 122. Guide:
+  `docs/guide/cutaway.md`.
 - **User, more precisely (2026-10-23):** "ungroup" means that a cut's
   picture and its own sound can be trimmed to different lengths:
   - shorten the video and keep the sound longer;

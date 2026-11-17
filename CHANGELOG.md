@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Video on the overlay lane** (gap 4): an ordinary video lies over the
+  picture, muted, as a cutaway (B-roll) or, sized down, a picture in the
+  picture. **Q** in the bin's player lays its picked segment at the
+  playhead; a tile's menu lays a whole video; **Lift onto the overlay
+  lane** on a clip takes it off the picture, the edit closing up. Its
+  block shows its frames; Alt-drag slips it. The player and both
+  exports play its frames. Ops `add_video`, `slip`, `lift_cut`.
+
 ## 0.2.0 — with Dailix's first release (2026-11-17)
 
 Dailix, the contact sheet before the edit, is now released beside Omnix

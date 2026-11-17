@@ -81,7 +81,7 @@ As rOsmo360 0.7.1 had them at the fork; the 360 side is unchanged since. Its num
 - **Music**: songs on a lane of their own under the edit, to move, trim, split and crossfade; it fades out by itself where the video ends. A project can start from a song.
 - **Sound levels**: one slider for the clips' sound and one for the music, plus volume points over time on the music and on each cut's own sound, to dip the music under talk or tame the wind.
 - **Colour effects**, keyframed per cut: exposure (brightening rolls highlights off instead of burning them out), contrast, highlights and shadows, temperature and tint (with a white-balance eyedropper), saturation, vibrance, a vignette and opacity, in a side panel, after the cut's LUT and its strength (keyframed too, so a LUT can fade in). Plus fades from and to black for the whole edit.
-- **Titles and overlays**: a text track and an overlay track above the picture, for titles, captions and logos (PNGs keep their transparency). Text is typed in a panel of its own, with six built-in fonts that look the same on every computer (and your system's), size, colour, alignment, a shadow and an outline. Drag, size and turn items right on the view; their place, effects and opacity are keyframed, so a title can drift and fade.
+- **Titles and overlays**: a text track and an overlay track above the picture, for titles, captions and logos (PNGs keep their transparency). Text is typed in a panel of its own, with six built-in fonts that look the same on every computer (and your system's), size, colour, alignment, a shadow and an outline. Drag, size and turn items right on the view; their place, effects and opacity are keyframed, so a title can drift and fade. An ordinary video can lie there too, muted, as a cutaway or a picture in the picture: Q in the bin's player, or **Lift onto the overlay lane** on a clip; Alt-drag slips what it shows.
 - **Projects**: save the edit and open it again later, framed as you left it. A cut can carry a short note, shown on the timeline.
 - **Export** the edit to MP4 with its sound, from 720p to 4K, in the aspect lock's shape, dithered so skies don't band. It renders on the GPU, about four times faster than the CPU (21 frames a second at 1080p on an RTX 3090).
 - **Export for another editor**: a file per cut (`My hike - 001.mp4`, `- 002` …) with the music beside them as WAVs, graded or as shot (D-Log M left in log), and a DaVinci Resolve format (10-bit DNxHR HQX with PCM sound in `.mov`) that Resolve's free Linux version can read.
@@ -175,6 +175,7 @@ In the player:
 | Add a title / a logo or picture | The T with a plus (the Text panel opens at the left) / the picture with a plus; both go in at the playhead, 5 s long |
 | Place a title or picture | Paused, select it (on the view or its timeline block), then drag it, a corner to size it, the knob to turn it (Shift: 15° steps); or Across, Down, Size and Rotation in the Effects panel. Each change sets a motion keyframe at the playhead |
 | Move / trim / delete a title or picture | Drag its block / its edges on the Text or Overlay lane / Delete |
+| A video over the picture | Q in the bin's player (its picked segment, at the playhead), or right-click a clip: **Lift onto the overlay lane**; Alt-drag its block to slip it |
 | Undo / redo | Ctrl+Z / Ctrl+Shift+Z |
 | Save / open / new project | Ctrl+S (Ctrl+Shift+S: save as) / Ctrl+Shift+O / Ctrl+N |
 | Export the edit | The export button, an arrow out of a tray, or Ctrl+E: the Export panel, with the resolution (720p–2160p), the format (MP4, or 10-bit DNxHR HQX and PCM in `.mov`, which DaVinci Resolve's free Linux version can read) and **A file per cut** ("project - 001" and on, the music as WAVs, for another editor; **Graded** gives them their LUTs and effects); the aspect lock sets the shape, 16:9 when free |
@@ -329,8 +330,7 @@ Clips' telemetry and thumbnails, and songs' waveforms, are cached in `~/.cache/o
 
 The working board, card by card, is [`docs/omnix/ROADMAP.md`](docs/omnix/ROADMAP.md), in Ukrainian: the author's own language, kept as the project is run (see [how it was built](docs/AI-DRIVEN.md)). Every idea's details are in English in [`EDITOR-GAPS.md`](docs/omnix/EDITOR-GAPS.md) and, done, [`EDITOR-GAPS-DONE.md`](docs/omnix/EDITOR-GAPS-DONE.md). Next:
 
-- Playback speed, constant or as a curve (the time seam it needs is under way: [`TIME-SEAM.md`](docs/omnix/TIME-SEAM.md)).
-- Copy and paste of clips; transitions from video files (stingers) with their own sound; video on the overlay lane.
+- Transitions from video files (stingers) with their own sound; a cutaway's own sound.
 - Osmo 360 photos as cuts, looked around in like a frozen clip.
 - 360° metadata on equirectangular exports, so YouTube and VR players show them as 360° video.
 - Smooth full-resolution playback on modest hardware, and faster 10-bit exports (zero-copy decoding).

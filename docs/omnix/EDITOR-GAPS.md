@@ -194,6 +194,18 @@ User: would split into video tracks and sound tracks.
   overlays are pictures and text only) — a B-roll clip over the talking cut,
   muted, the talk's sound untouched. Worth weighing first: smaller, no
   unlinking. Raised in priority by this ask.
+- **Video on the overlay lane: the sketch agreed (user, 2026-11-17).**
+  A video item on Overlay, drawn as a cut is (its frames, name,
+  length); its edges trim it, Alt-drag slips what of it shows; full
+  frame by default (a cutaway), with the pictures' motion, opacity,
+  effects and dress (picture in picture) as they are; the player and
+  both exports alike. Decided: (1) muted at first, «Its sound» with a
+  level a later step; (2) **Q** puts the bin player's clip (its picked
+  segment or I/O) over the picture at the playhead, as Final Cut's
+  connect; a bin menu item does the same; (3) «Lift to overlay» (a cut
+  off Video onto Overlay over its neighbours, the edit closing up) last
+  in this block. Dailix's B-roll segments go into a bin section, not
+  straight onto the timeline: gap 122.
 - **User, more precisely (2026-10-23):** "ungroup" means that a cut's
   picture and its own sound can be trimmed to different lengths:
   - shorten the video and keep the sound longer;
@@ -1456,6 +1468,16 @@ without re-encoding) copied into `01_footage/<day>/` under the day it
 was filmed (its name's date, else the file's), with a sidecar; the
 originals only read. The rest of ingest (cards, phones, analysis,
 proxies) stays gap 74.
+
+### 122. Dailix's B-roll segments as a bin section in Omnix — small (user, 2026-11-17)
+
+Asked while sketching gap 4's video overlays: segments marked with the
+role B-roll in Dailix's sheet would be ready to lay over a talk. Not
+placed onto the timeline by «→ Omnix» (Dailix has no timeline to show
+how they'd fall, and tying their in and out points to the main
+timeline is a mechanism of its own: the user, 2026-11-17), but listed
+in Omnix's bin as a section of their own («B-roll»), each a segment of
+its clip, ready for Q (gap 4) or a drag. Milestone «B-roll і групи».
 
 ### 121. An MCP server: any AI agent edits in Omnix and chooses in Dailix — medium (user, 2026-11-17)
 

@@ -101,8 +101,8 @@ struct State {
     dead: bool,
 }
 
-/// The player's live feeds, by item, its file and its dress.
-pub type Feeds = std::collections::HashMap<(crate::project::Id, PathBuf, Option<crate::dress::Kind>), Live>;
+/// The player's live feeds, by their layer's feed key.
+pub type Feeds = std::collections::HashMap<crate::layers::FeedKey, Live>;
 
 /// A frame made: its time, its id, the picture.
 type Got = (f64, u64, Arc<Picture>);

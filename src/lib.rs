@@ -60,6 +60,7 @@ pub mod sibling;
 pub mod transition;
 mod template;
 pub mod stinger;
+pub mod layers;
 mod style;
 mod autocolour;
 mod automation;

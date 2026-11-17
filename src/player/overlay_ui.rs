@@ -73,37 +73,43 @@ impl App {
         }
     }
 
-    /// The overlays showing at the playhead, lowest first, as the export
-    /// burns them in.
+    /// The overlays showing at the playhead, lowest first: the layers the
+    /// export burns in (`layers::layers_at`), their pixels from the
+    /// pictures loaded and the video feeds.
     pub(super) fn overlay_draws(&self) -> Vec<gpu::OverlayDraw> {
+        use crate::layers::Source;
         let t = self.position();
         let black = self.edit.fades.black(t, self.edit.duration());
-        let videos = self.video_frames(t);
-        self.edit
-            .shown_lanes()
-            .filter_map(|lane| lane.at(t).map(|(_, it)| it))
-            .filter_map(|item| Some((item, if item.is_video() { videos.get(&item.id)?.clone() } else { self.overlay_pictures.get(&item.key())?.clone()? })))
-            .flat_map(|(item, (id, picture))| {
-                let style = item.style.as_ref().map(|s| (s.spec(), item.local(t) as f32));
-                crate::overlay::spots(item, t).into_iter().map(move |(spot, grade)| gpu::OverlayDraw { id, picture: picture.clone(), spot, grade, black, style })
+        let layers = crate::layers::layers_at(self.edit.shown_lanes(), t);
+        let videos = self.video_frames(&layers);
+        layers
+            .into_iter()
+            .filter_map(|layer| {
+                let (id, picture) = match &layer.source {
+                    Source::Still(key) => self.overlay_pictures.get(key)?.clone()?,
+                    Source::Video { .. } => videos.get(&layer.feed()?)?.clone(),
+                };
+                let style = layer.style;
+                Some(layer.spots.into_iter().map(move |(spot, grade)| gpu::OverlayDraw { id, picture: picture.clone(), spot, grade, black, style }))
             })
+            .flatten()
             .collect()
     }
 
-    /// The video items at edit time `t`: each one's feed asked for its frame
-    /// there (started if new; those no longer at the playhead stopped),
-    /// and the last frame each has made, by item.
-    fn video_frames(&self, t: f64) -> std::collections::HashMap<crate::project::Id, (u64, Arc<crate::overlay::Picture>)> {
+    /// The video layers' frames: each one's feed asked for its frame at
+    /// its own time (started if new; those no longer showing stopped),
+    /// and the last frame each has made, by feed.
+    fn video_frames(&self, layers: &[crate::layers::Layer]) -> std::collections::HashMap<crate::layers::FeedKey, (u64, Arc<crate::overlay::Picture>)> {
         const FPS: f64 = 30.0;
-        let shown: Vec<&crate::overlay::Item> = self.edit.shown_lanes().filter_map(|l| l.at(t).map(|(_, it)| it)).filter(|it| it.is_video()).collect();
+        let wanted = crate::layers::feeds_wanted(layers);
         let mut feeds = self.overlay_videos.borrow_mut();
-        feeds.retain(|(id, input, kind), _| shown.iter().any(|it| it.id == *id && it.input == *input && it.kind == *kind));
+        crate::layers::keep_feeds(&mut feeds, &wanted);
         let mut frames = std::collections::HashMap::new();
-        for it in shown {
-            let live = feeds.entry((it.id, it.input.clone(), it.kind)).or_insert_with(|| crate::overlay_video::Live::start(it.input.clone(), (1280, 720), FPS, it.kind));
-            live.ask(it.local(t), FPS);
+        for (key, at) in wanted {
+            let live = feeds.entry(key.clone()).or_insert_with(|| crate::overlay_video::Live::start(key.file.clone(), (1280, 720), FPS, key.dress));
+            live.ask(at, FPS);
             if let Some(f) = live.latest() {
-                frames.insert(it.id, f);
+                frames.insert(key, f);
             }
         }
         frames
@@ -128,7 +134,7 @@ impl App {
                 // Bars have no place to drag.
                 let (i, item) = lane.at(t).filter(|(_, it)| it.bars.is_none())?;
                 // A video's from its feed: its last frame has its shape.
-                let (_, picture) = if item.is_video() { self.overlay_videos.borrow().iter().find(|((id, ..), _)| *id == item.id)?.1.latest()? } else { self.overlay_pictures.get(&item.key())?.clone()? };
+                let (_, picture) = if item.is_video() { self.overlay_videos.borrow().iter().find(|(k, _)| k.owner == crate::layers::Owner::Item(item.id))?.1.latest()? } else { self.overlay_pictures.get(&item.key())?.clone()? };
                 Some(((track, l, i), crate::overlay::look(item, t).0, picture))
             })
             .collect();

@@ -668,9 +668,9 @@ pub struct Overlays<'a> {
     lanes: Vec<&'a Lane>,
     /// Each item's picture, by its `Item::key`.
     pictures: Vec<(String, Arc<Picture>)>,
-    /// Each video item's frames (gap 4), by its place in `lanes` (lane,
-    /// item), started when first drawn.
-    videos: std::sync::Mutex<std::collections::HashMap<(usize, usize), crate::overlay_video::VideoFeed>>,
+    /// Each video layer's frames (gap 4), by its feed key, started when
+    /// first drawn.
+    videos: std::sync::Mutex<std::collections::HashMap<crate::layers::FeedKey, crate::overlay_video::VideoFeed>>,
     size: (usize, usize),
     fps: f64,
     fades: crate::project::Fades,
@@ -711,53 +711,52 @@ impl<'a> Overlays<'a> {
         self.lanes.iter().any(|l| l.at(t).is_some())
     }
 
-    /// Draws what shows at edit time `t` over `frame`.
+    /// Draws what shows at edit time `t` over `frame`: its layers
+    /// (`layers::layers_at`), each source turned into pixels here.
     pub fn draw(&self, frame: &mut Frame, t: f64) {
         let black = self.fades.black(t, self.length);
-        // Videos no longer at `t` let their decoders go (audit: a film's
+        let layers = crate::layers::layers_at(self.lanes.iter().copied(), t);
+        // Videos no longer showing let their decoders go (audit: a film's
         // every cutaway kept its ffmpeg till the end).
-        let here: Vec<(usize, usize)> = self.lanes.iter().enumerate().filter_map(|(n, l)| l.at(t).map(|(i, _)| (n, i))).collect();
-        self.videos.lock().unwrap().retain(|place, _| here.contains(place));
-        for (n, (i, item)) in self.lanes.iter().enumerate().filter_map(|(n, l)| l.at(t).map(|at| (n, at))) {
-            let frame_of_video;
-            let picture = if item.is_video() {
-                match self.video_frame((n, i), item, t) {
-                    Ok(p) => {
-                        frame_of_video = p;
-                        &frame_of_video
-                    }
-                    Err(e) => {
-                        eprintln!("{}: {e:#}", item.input.display());
-                        continue;
-                    }
+        crate::layers::keep_feeds(&mut self.videos.lock().unwrap(), &crate::layers::feeds_wanted(&layers));
+        for layer in &layers {
+            let picture = match self.pixels(layer) {
+                Ok(p) => p,
+                Err(e) => {
+                    eprintln!("{e:#}");
+                    continue;
                 }
-            } else {
-                let key = item.key();
-                &self.pictures.iter().find(|(k, _)| *k == key).unwrap().1
             };
-            let styled = item.style.as_ref().map(|s| picture.styled(&s.spec(), item.local(t) as f32));
-            let picture = styled.as_ref().unwrap_or(picture);
-            for (spot, grade) in spots(item, t) {
-                composite(frame, picture, &spot.quad(picture, (frame.width, frame.height)), &grade, black);
+            let styled = layer.style.as_ref().map(|(spec, at)| picture.styled(spec, *at));
+            let picture = styled.as_ref().unwrap_or(&picture);
+            for (spot, grade) in &layer.spots {
+                composite(frame, picture, &spot.quad(picture, (frame.width, frame.height)), grade, black);
             }
         }
     }
 }
 
 impl Overlays<'_> {
-    /// Video item `item` (at `place` in the lanes)'s frame at edit time
-    /// `t`, dressed as it's asked to be.
-    fn video_frame(&self, place: (usize, usize), item: &Item, t: f64) -> Result<Arc<Picture>> {
-        let mut feeds = self.videos.lock().unwrap();
-        let feed = match feeds.entry(place) {
-            std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
-            std::collections::hash_map::Entry::Vacant(e) => e.insert(crate::overlay_video::VideoFeed::new(&item.input, (self.size.0 as u32, self.size.1 as u32), self.fps)?),
-        };
-        let frame = feed.frame_at(item.local(t))?;
-        Ok(match item.kind {
-            Some(kind) => Arc::new(crate::dress::dress(&frame, kind)),
-            None => frame,
-        })
+    /// A layer's pixels: its still as loaded, or its video's frame at its
+    /// own time from its feed (started at first), dressed.
+    fn pixels(&self, layer: &crate::layers::Layer) -> Result<Arc<Picture>> {
+        use crate::layers::Source;
+        match &layer.source {
+            Source::Still(key) => self.pictures.iter().find(|(k, _)| k == key).map(|(_, p)| p.clone()).with_context(|| format!("no picture loaded for {key}")),
+            Source::Video { file, at, dress } => {
+                let mut feeds = self.videos.lock().unwrap();
+                let key = layer.feed().expect("a video has a feed");
+                let feed = match feeds.entry(key) {
+                    std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+                    std::collections::hash_map::Entry::Vacant(e) => e.insert(crate::overlay_video::VideoFeed::new(file, (self.size.0 as u32, self.size.1 as u32), self.fps)?),
+                };
+                let frame = feed.frame_at(*at).with_context(|| file.display().to_string())?;
+                Ok(match dress {
+                    Some(kind) => Arc::new(crate::dress::dress(&frame, *kind)),
+                    None => frame,
+                })
+            }
+        }
     }
 }
 

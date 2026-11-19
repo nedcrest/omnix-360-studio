@@ -703,6 +703,10 @@ I want."
   timeline opens a menu: «Add a speed point here», «Add a view
   keyframe», «Add an effect keyframe», «Add a volume point». Today these
   are added with Ctrl+click and buttons; the menu makes them findable.
+  **Built 2026-11-19, waiting for the user's check** (`4b7f48b`): the
+  cut's right-click menu has a «Here» group of the four
+  (`model/ops/here.rs`), at the clip time under the pointer. The speed
+  window keeps its own clicks (click puts, right-click removes).
 - **31e. Kdenlive's way stays too.** Speed keyframes right on the cut in
   the main timeline (its speed lane folding open under the cut, like
   volume points), for a quick change without the window. Both edit the

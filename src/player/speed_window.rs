@@ -14,7 +14,7 @@ use super::{App, Message, tip};
 use crate::model::ops::Op;
 use crate::model::ops::cuts::CutOp;
 use crate::project::{Cut, Id};
-use crate::speed::{Preset, RANGE, Speed, SpeedKey};
+use crate::speed::{Preset, Speed, SpeedKey};
 use crate::view::Ease;
 use iced::mouse;
 use iced::widget::canvas::{self, Frame, Geometry, Path, Text};
@@ -193,13 +193,11 @@ impl Map {
 
 /// The curve's height of `rate`, and back.
 fn y(rate: f64) -> f32 {
-    let (lo, hi) = (RANGE.0.log2(), RANGE.1.log2());
-    RULER + CURVE * (1.0 - ((rate.log2() - lo) / (hi - lo)) as f32)
+    RULER + CURVE * (1.0 - crate::speed::share_of(rate) as f32)
 }
 
 fn rate(y: f32) -> f64 {
-    let (lo, hi) = (RANGE.0.log2(), RANGE.1.log2());
-    2f64.powf(lo + (1.0 - ((y - RULER) / CURVE).clamp(0.0, 1.0)) as f64 * (hi - lo))
+    crate::speed::rate_of_share(1.0 - ((y - RULER) / CURVE).clamp(0.0, 1.0) as f64)
 }
 
 /// The curve, its rulers, the joins, the points and the playhead.

@@ -15,6 +15,20 @@ use serde::{Deserialize, Serialize};
 /// The slowest and the fastest rate.
 pub const RANGE: (f64, f64) = (0.25, 4.0);
 
+/// How high `rate` stands on a speed curve's scale, 0 at `RANGE`'s
+/// slowest to 1 at its fastest, on a log scale (½× and 2× as far from
+/// 1×): the speed window and the timeline's Speed lane draw by it.
+pub fn share_of(rate: f64) -> f64 {
+    let (lo, hi) = (RANGE.0.log2(), RANGE.1.log2());
+    ((rate.log2() - lo) / (hi - lo)).clamp(0.0, 1.0)
+}
+
+/// The rate at `share` of the scale: `share_of`'s way back.
+pub fn rate_of_share(share: f64) -> f64 {
+    let (lo, hi) = (RANGE.0.log2(), RANGE.1.log2());
+    2f64.powf(lo + share.clamp(0.0, 1.0) * (hi - lo))
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Speed {

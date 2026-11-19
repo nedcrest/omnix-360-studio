@@ -2925,7 +2925,8 @@ impl Timeline {
             self.music_at(lane, p.x, bounds).map_or(Menu::Track(which), |i| Menu::Own(Own::Clip(which, i)))
         } else if p.y < self.rows.effects_top {
             // A cut's picture: its menu (its pieces, Info, its speed).
-            Menu::Cut(self.block_at(p.x, bounds)?)
+            let i = self.block_at(p.x, bounds)?;
+            Menu::Cut(i, self.blocks[i].clip(self.t(p.x, bounds)))
         } else {
             return None;
         };

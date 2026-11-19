@@ -34,7 +34,7 @@ pub enum Scope {
 
 /// What a right-click menu is for: a cut's sound or a sound clip, a sound
 /// track as a whole, or a volume line's point or the line.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Menu {
     Own(Own),
     Track(SoundTrack),
@@ -42,9 +42,10 @@ pub enum Menu {
     ClipSound,
     Point(Own, usize),
     Line(Own),
-    /// A cut's picture: its pieces joined back («This was one clip»),
-    /// Info, its speed.
-    Cut(usize),
+    /// A cut's picture where it was clicked (its clip time): its pieces
+    /// joined back («This was one clip»), Info, what can go there (gap
+    /// 31d), its speed.
+    Cut(usize, f64),
     /// An automation lane's head: its scale, fitted or whole (gap 108).
     Scale(super::automation_ui::Param),
     /// A text or picture lane's head: its name and its sync lock.
@@ -398,7 +399,7 @@ impl App {
                 let lock = button(text(format!("{}Sync lock", if sync { "✓ " } else { "" })).size(13)).style(button::text).width(Length::Fill).padding([5, 10]).on_press(Message::LaneSync(track, lane, !sync));
                 items.push(tip(lock, text("Trimming, deleting or adding a cut keeps the text and pictures over each picture with it: shortened where it goes"), tooltip::Position::Right));
             }
-            Menu::Cut(i) => self.cut_menu(i, &mut items, &mut rows),
+            Menu::Cut(i, t) => self.cut_menu(i, t, &mut items, &mut rows),
             Menu::Scale(param) => {
                 let whole = self.absolute_lanes.contains(&param);
                 let tick = |on: bool, label: &str| format!("{}{label}", if on { "✓ " } else { "" });
@@ -428,7 +429,7 @@ impl App {
 impl App {
     /// Cut `i`'s picture menu: its pieces joined back, Info, lifting it
     /// onto the overlay lane, its speed (gap 31) and its pitch at speed.
-    fn cut_menu<'a>(&'a self, i: usize, items: &mut Vec<Element<'a, Message>>, rows: &mut (usize, usize, usize)) {
+    fn cut_menu<'a>(&'a self, i: usize, t: f64, items: &mut Vec<Element<'a, Message>>, rows: &mut (usize, usize, usize)) {
         let Some(c) = self.edit.cuts.get(i) else { return };
         let item = |label: String, msg: Message| -> Element<'a, Message> { button(text(label).size(13)).style(button::text).width(Length::Fill).padding([5, 10]).on_press(msg).into() };
         let mut first = Vec::new();
@@ -441,6 +442,8 @@ impl App {
             first.push(item("Lift onto the overlay lane".into(), Message::LiftCut(i)));
         }
         push_group(items, rows, "", first, 0);
+        let here = crate::model::ops::here::at(&self.edit, i, t).into_iter().enumerate().map(|(k, (label, _))| item(label.into(), Message::CutHere(i, t, k))).collect();
+        push_group(items, rows, "Here", here, 0);
         let steps = row(speed_steps(c).into_iter().map(|(label, rate, on)| {
             let b = button(text(label).size(13)).padding([4, 0]).width(Length::Fill).style(if on { button::primary } else { button::text });
             b.on_press(Message::CutSpeed(c.id, rate)).into()
@@ -856,9 +859,23 @@ mod tests {
         let a = app.edit.cuts[0].id;
         app.op(Op::Cut(crate::model::ops::cuts::CutOp::Split { cut: a, t: 1.0 }));
         assert_eq!(app.edit.pieces(1), [0, 1]);
-        app.sound_menu = Some((Menu::Cut(1), iced::Point::ORIGIN));
+        app.sound_menu = Some((Menu::Cut(1, 0.0), iced::Point::ORIGIN));
         let _ = app.update(Message::JoinPieces(1));
         assert_eq!((app.edit.cuts.len(), app.edit.cuts[0].end, app.sound_menu), (2, 2.0, None));
+    }
+
+    /// Gap 31d: a cut's menu puts a speed point where it was clicked,
+    /// the Speed lane opened to drag it; the menu closes.
+    #[test]
+    fn a_cuts_menu_puts_a_speed_point_here() {
+        use super::super::Message;
+        let mut app = app();
+        let (start, before) = (app.edit.cuts[0].start, app.edit.duration());
+        app.sound_menu = Some((Menu::Cut(0, start + 0.5), iced::Point::ORIGIN));
+        let _ = app.update(Message::CutHere(0, start + 0.5, 0));
+        let keys = app.edit.cuts[0].speed.keys.iter().map(|k| (k.t, k.rate)).collect::<Vec<_>>();
+        assert_eq!((keys, app.sound_menu, app.folds.speed), (vec![(start, 1.0), (start + 0.5, 1.0)], None, false));
+        assert!((app.edit.duration() - before).abs() < 1e-9, "it plays as it did");
     }
 
     /// Gap 31: a cut's menu offers its speeds, the one it plays at
@@ -870,7 +887,7 @@ mod tests {
         let (cut, before) = (app.edit.cuts[0].id, app.edit.duration());
         let marked = |app: &super::super::App| speed_steps(&app.edit.cuts[0]).into_iter().filter(|s| s.2).map(|s| s.0).collect::<Vec<_>>();
         assert_eq!(marked(&app), ["1×"]);
-        app.sound_menu = Some((Menu::Cut(0), iced::Point::ORIGIN));
+        app.sound_menu = Some((Menu::Cut(0, 0.0), iced::Point::ORIGIN));
         let _ = app.update(Message::CutSpeed(cut, 2.0));
         assert_eq!((marked(&app), app.sound_menu), (vec!["2×"], None));
         assert!((app.edit.duration() - (before - app.edit.cuts[0].clip_len() / 2.0)).abs() < 1e-9);

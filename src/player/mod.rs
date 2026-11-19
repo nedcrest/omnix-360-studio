@@ -458,6 +458,9 @@ enum Message {
     /// A point on a cut's or a sound clip's own volume line, added at this
     /// time in its file and level (dB); selected; dragged.
     PointAdd(Own, f64, f64),
+    /// Cut `i`'s menu item `k` of those it offers at clip time `t`
+    /// (`ops::here::at`, gap 31d).
+    CutHere(usize, f64, usize),
     /// A cut's speed points changed on the timeline's Speed lane (gap 31e).
     SpeedPoint(usize, timeline::SpeedPoint),
     /// A click on a line: a point there, one undo step (gap 33h).
@@ -1444,7 +1447,7 @@ impl App {
             m @ (Message::LookDone | Message::Aim(_) | Message::Framing { .. } | Message::KeyMove { .. } | Message::KeyAdd | Message::KeyDelete | Message::KeyEase { .. } | Message::KeyFollow { .. } | Message::Stab { .. } | Message::Projection { .. } | Message::KeyJump { .. } | Message::Look { .. } | Message::Zoom { .. } | Message::Fov { .. } | Message::AngleInput { .. } | Message::AngleDone | Message::AngleScrubStart { .. } | Message::AngleScrubDone | Message::AngleScrub { .. } | Message::AngleNudge { .. } | Message::AngleArrow { .. } | Message::Source { .. } | Message::RollingShutter { .. } | Message::FullOnPause { .. } | Message::ResetView) => self.on_framing(m),
             m @ (Message::AddOverlay | Message::OverlayPicked { .. } | Message::OverlaySelect { .. } | Message::OverlayMove { .. } | Message::OverlayToLane(..) | Message::OverlayTrim { .. } | Message::OverlaySlip(..) | Message::OverlayVideoLoaded(_) | Message::OverlayJump { .. } | Message::OverlayKeyMove { .. } | Message::OverlayPicture { .. } | Message::AddText | Message::AddBars | Message::LaneAdd(_) | Message::LaneRemove(..) | Message::LaneActive(..) | Message::LaneRename(..) | Message::LaneName(..) | Message::LaneHide(..) | Message::LaneSync(..)) => self.on_overlay_ui(m),
             m @ (Message::CutVoice(..) | Message::CutVoiceMeasured(..) | Message::CutSpeech(..) | Message::SheetVoices(_) | Message::SheetVoicesMeasured(_)) => self.on_cut_voice(m),
-            m @ (Message::TrimToEnd(_) | Message::JoinPieces(_) | Message::LiftCut(_) | Message::CutSpeed(..) | Message::SpeedPoint(..) | Message::CutTape(..) | Message::LaneScale(..)) => {
+            m @ (Message::TrimToEnd(_) | Message::JoinPieces(_) | Message::LiftCut(_) | Message::CutSpeed(..) | Message::SpeedPoint(..) | Message::CutHere(..) | Message::CutTape(..) | Message::LaneScale(..)) => {
                 self.on_mending(m);
                 Task::none()
             }

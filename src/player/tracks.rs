@@ -137,6 +137,15 @@ impl App {
             // At another speed the playing cut plays again from where it
             // is in its clip.
             Message::SpeedPoint(i, change) => self.on_speed_point(i, change),
+            Message::CutHere(i, t, k) => {
+                self.sound_menu = None;
+                let Some((label, op)) = crate::model::ops::here::at(&self.edit, i, t).into_iter().nth(k) else { return };
+                if self.op(op).is_some() && label.starts_with("A speed") {
+                    // Shown where it can be dragged.
+                    self.folds.speed = false;
+                    self.reload_cut_sound();
+                }
+            }
             Message::CutSpeed(cut, rate) => {
                 if self.op(Op::Cut(crate::model::ops::cuts::CutOp::Speed { cut, rate })).is_some() {
                     self.reload_cut_sound();

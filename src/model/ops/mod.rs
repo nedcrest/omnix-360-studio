@@ -11,6 +11,7 @@
 pub mod auto;
 pub mod clips;
 pub mod cuts;
+pub mod here;
 pub mod items;
 pub mod keys;
 pub mod project;

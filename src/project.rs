@@ -2408,8 +2408,7 @@ mod tests {
     /// twice (the audit, 2026-11-15).
     #[test]
     fn sync_lock_follows_a_change_of_speed_as_a_trim() {
-        let mut p = Project::default();
-        p.cuts = vec![Cut::new("a.mp4".into(), 0.0, 4.0), Cut::new("b.mp4".into(), 0.0, 4.0)];
+        let mut p = Project { cuts: vec![Cut::new("a.mp4".into(), 0.0, 4.0), Cut::new("b.mp4".into(), 0.0, 4.0)], ..Default::default() };
         p.settle_ids();
         p.music.sync = true;
         p.music.clips.push(MusicClip { input: "song.mp3".into(), at: 0.0, start: 0.0, end: 8.0, ..Default::default() });

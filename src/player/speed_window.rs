@@ -569,6 +569,20 @@ impl App {
     /// The curve as it is applied to each cut, its share and the pitch
     /// (the window's undo step stays open); false if a cut refused it
     /// (said).
+    /// A cut's speed points changed on the timeline's Speed lane (gap
+    /// 31e): one undo step with the drag that follows, or at once for a
+    /// point taken away; its sound read again at its new speed.
+    pub(super) fn on_speed_point(&mut self, i: usize, change: super::timeline::SpeedPoint) {
+        let Some(c) = self.edit.cuts.get(i) else { return };
+        let (cut, keys) = (c.id, super::timeline::speed_changed(c.speed.for_editing(c.start), change));
+        if !matches!(change, super::timeline::SpeedPoint::Remove(_)) {
+            self.edit.begin();
+        }
+        if self.op(Op::Cut(CutOp::SpeedCurve { cut, keys })).is_some() {
+            self.reload_cut_sound();
+        }
+    }
+
     fn apply_speed(&mut self) -> bool {
         let Some(edit) = &self.speed_edit else { return false };
         let (cuts, shares, tape) = (edit.cuts.clone(), split(&edit.draft, &edit.spans), edit.draft.tape);
@@ -634,7 +648,7 @@ mod tests {
     /// half way; footage time across, both ways.
     #[test]
     fn the_curve_maps_rates_and_times_both_ways() {
-        assert!((y(1.0) - (RULER + CURVE / 2.0)).abs() < 1e-4 && (y(RANGE.1) - RULER).abs() < 1e-4);
+        assert!((y(1.0) - (RULER + CURVE / 2.0)).abs() < 1e-4 && (y(crate::speed::RANGE.1) - RULER).abs() < 1e-4);
         for r in [0.25, 0.5, 1.0, 1.7, 4.0] {
             assert!((rate(y(r)) - r).abs() < 1e-4, "{r}");
         }

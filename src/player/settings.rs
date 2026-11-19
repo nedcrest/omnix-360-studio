@@ -81,6 +81,8 @@ pub struct Settings {
     pub fold_effects: bool,
     /// The cuts' Frame row folded (gap 107).
     pub fold_frame: bool,
+    /// The cuts' Speed row folded (gap 31e).
+    pub fold_speed: bool,
     pub fold_overlay_effects: bool,
     pub fold_text_effects: bool,
     pub fold_overlay_motion: bool,
@@ -155,6 +157,7 @@ impl Default for Settings {
             fold_transitions: false,
             fold_effects: true,
             fold_frame: true,
+            fold_speed: true,
             fold_overlay_effects: true,
             fold_text_effects: true,
             fold_overlay_motion: true,

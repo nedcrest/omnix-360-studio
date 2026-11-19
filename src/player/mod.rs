@@ -458,6 +458,8 @@ enum Message {
     /// A point on a cut's or a sound clip's own volume line, added at this
     /// time in its file and level (dB); selected; dragged.
     PointAdd(Own, f64, f64),
+    /// A cut's speed points changed on the timeline's Speed lane (gap 31e).
+    SpeedPoint(usize, timeline::SpeedPoint),
     /// A click on a line: a point there, one undo step (gap 33h).
     PointClick(Own, f64, f64),
     /// The stretch after point `usize` bent by a curve (gap 33h); `true`:
@@ -1120,7 +1122,7 @@ impl App {
             bar_labels: saved.bar_labels,
             snapping: saved.snapping,
             snap_line: None,
-            folds: timeline::Folds { text: saved.fold_text, overlay: saved.fold_overlay, sfx2: saved.fold_sfx2, marks: saved.fold_marks, transitions: saved.fold_transitions, effects: saved.fold_effects, frame: saved.fold_frame, overlay_effects: saved.fold_overlay_effects, text_effects: saved.fold_text_effects, overlay_motion: saved.fold_overlay_motion, text_motion: saved.fold_text_motion },
+            folds: timeline::Folds { text: saved.fold_text, overlay: saved.fold_overlay, sfx2: saved.fold_sfx2, marks: saved.fold_marks, transitions: saved.fold_transitions, effects: saved.fold_effects, frame: saved.fold_frame, speed: saved.fold_speed, overlay_effects: saved.fold_overlay_effects, text_effects: saved.fold_text_effects, overlay_motion: saved.fold_overlay_motion, text_motion: saved.fold_text_motion },
             ducking: false,
             listen: Default::default(),
             check: Default::default(),
@@ -1211,6 +1213,7 @@ impl App {
             fold_transitions: self.folds.transitions,
             fold_effects: self.folds.effects,
             fold_frame: self.folds.frame,
+            fold_speed: self.folds.speed,
             fold_overlay_effects: self.folds.overlay_effects,
             fold_text_effects: self.folds.text_effects,
             fold_overlay_motion: self.folds.overlay_motion,
@@ -1441,7 +1444,7 @@ impl App {
             m @ (Message::LookDone | Message::Aim(_) | Message::Framing { .. } | Message::KeyMove { .. } | Message::KeyAdd | Message::KeyDelete | Message::KeyEase { .. } | Message::KeyFollow { .. } | Message::Stab { .. } | Message::Projection { .. } | Message::KeyJump { .. } | Message::Look { .. } | Message::Zoom { .. } | Message::Fov { .. } | Message::AngleInput { .. } | Message::AngleDone | Message::AngleScrubStart { .. } | Message::AngleScrubDone | Message::AngleScrub { .. } | Message::AngleNudge { .. } | Message::AngleArrow { .. } | Message::Source { .. } | Message::RollingShutter { .. } | Message::FullOnPause { .. } | Message::ResetView) => self.on_framing(m),
             m @ (Message::AddOverlay | Message::OverlayPicked { .. } | Message::OverlaySelect { .. } | Message::OverlayMove { .. } | Message::OverlayToLane(..) | Message::OverlayTrim { .. } | Message::OverlaySlip(..) | Message::OverlayVideoLoaded(_) | Message::OverlayJump { .. } | Message::OverlayKeyMove { .. } | Message::OverlayPicture { .. } | Message::AddText | Message::AddBars | Message::LaneAdd(_) | Message::LaneRemove(..) | Message::LaneActive(..) | Message::LaneRename(..) | Message::LaneName(..) | Message::LaneHide(..) | Message::LaneSync(..)) => self.on_overlay_ui(m),
             m @ (Message::CutVoice(..) | Message::CutVoiceMeasured(..) | Message::CutSpeech(..) | Message::SheetVoices(_) | Message::SheetVoicesMeasured(_)) => self.on_cut_voice(m),
-            m @ (Message::TrimToEnd(_) | Message::JoinPieces(_) | Message::LiftCut(_) | Message::CutSpeed(..) | Message::CutTape(..) | Message::LaneScale(..)) => {
+            m @ (Message::TrimToEnd(_) | Message::JoinPieces(_) | Message::LiftCut(_) | Message::CutSpeed(..) | Message::SpeedPoint(..) | Message::CutTape(..) | Message::LaneScale(..)) => {
                 self.on_mending(m);
                 Task::none()
             }

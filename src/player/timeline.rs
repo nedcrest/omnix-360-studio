@@ -39,6 +39,9 @@ use iced::{Point, Rectangle, Renderer, Size, Theme};
 use std::sync::Arc;
 
 mod auto;
+mod speed_lane;
+pub use speed_lane::{SpeedPoint, speed_changed};
+use speed_lane::SPEED_LANE;
 
 /// Diamond half-size, and how close a click must land to pick a diamond or
 /// a cut's edge.
@@ -106,6 +109,10 @@ pub struct Rows {
     /// The Frame row (gap 107) under them, and where its lanes start.
     frame_top: f32,
     frame_auto_top: f32,
+    /// The Speed row (gap 31e) under the Frame lanes, and its lane's
+    /// height (0 folded).
+    speed_top: f32,
+    speed: f32,
     /// The View key row's height: 0 while editing.
     keys: f32,
     keys_top: f32,
@@ -137,13 +144,15 @@ impl Rows {
         let auto = if folds.effects { 0.0 } else { lanes as f32 * AUTO };
         let (frame_top, frame_auto_top) = (auto_top + auto, auto_top + auto + EFFECTS);
         let frame_auto = if folds.frame { 0.0 } else { crate::frame::PARAMS.len() as f32 * AUTO };
-        let keys_top = frame_auto_top + frame_auto;
+        let speed_top = frame_auto_top + frame_auto;
+        let speed = if folds.speed { 0.0 } else { SPEED_LANE };
+        let keys_top = speed_top + EFFECTS + speed;
         let seek_top = keys_top + keys;
         let sounds_top = seek_top + SEEK;
         let folded = SoundTrack::ALL.map(|w| w == SoundTrack::Sfx2 && folds.sfx2);
         let lanes: f32 = folded.iter().map(|&f| if f { FOLDED } else { music }).sum();
         let height = sounds_top + lanes + SCROLL;
-        Rows { cuts, clip_sound, trans_top, trans, effects_top, auto_top, frame_top, frame_auto_top, keys_top, keys, seek_top, music, sounds_top, folded, height, overlay: (OVERLAY * scale).round() }
+        Rows { cuts, clip_sound, trans_top, trans, effects_top, auto_top, frame_top, frame_auto_top, speed_top, speed, keys_top, keys, seek_top, music, sounds_top, folded, height, overlay: (OVERLAY * scale).round() }
     }
 
     /// Where sound lane `i` starts.
@@ -592,6 +601,8 @@ pub enum Drag {
     EdgeLength { cut: usize, end: End, x0: f32, from: f64, per_px: f64 },
     /// On an automation lane (gap 39).
     Auto(bool, auto::LaneDrag),
+    /// Cut `cut`'s speed point `key` on the Speed lane (gap 31e).
+    SpeedKey { cut: usize, key: usize },
 }
 
 #[derive(Default)]
@@ -933,13 +944,13 @@ impl Timeline {
         (others > 1).then(|| iced::Color::from_rgb8(r, g, b).scale_alpha(0.85))
     }
 
-    /// What `p` meets on the Effects and Frame rows: a frame key on the
-    /// folded Frame row, else a lane's.
+    /// What `p` meets on the Effects, Frame and Speed rows: a frame key on
+    /// the folded Frame row, else a lane's.
     fn lane_hit(&self, p: Point, b: Rectangle) -> Option<Hit> {
         if let Some((cut, t)) = self.frame_key_at(p, b) {
             return Some(Hit::FrameKey(cut, t));
         }
-        [false, true].into_iter().find_map(|frame| self.cut_group(frame).hit(p, b).map(|h| Hit::Auto(frame, h)))
+        [false, true].into_iter().find_map(|frame| self.cut_group(frame).hit(p, b).map(|h| Hit::Auto(frame, h))).or_else(|| self.speed_hit(p, b).map(Hit::Speed))
     }
 
     /// The frame keys on the folded Frame row (gap 107): (cut, clip time)
@@ -1260,6 +1271,8 @@ enum Hit {
     /// On an automation lane (gap 39).
     /// On an automation lane: the Frame row's (true) or the Effects row's.
     Auto(bool, auto::LaneHit),
+    /// The open Speed lane (gap 31e).
+    Speed(speed_lane::SpeedHit),
     /// A frame key on the folded Frame row: cut, clip time (gap 107).
     FrameKey(usize, f64),
 }
@@ -1273,7 +1286,8 @@ impl Hit {
             Hit::Listen(..) | Hit::Fold(..) | Hit::Head | Hit::CutSound(_) | Hit::Playhead | Hit::Join(_) | Hit::Zone { .. } => I::Pointer,
             Hit::ZoneDraw => I::Crosshair,
             Hit::Auto(_, h) => h.pointer(),
-            Hit::FrameKey(..) => I::Grab,
+            Hit::FrameKey(..) | Hit::Speed(speed_lane::SpeedHit::Key { .. }) => I::Grab,
+            Hit::Speed(_) => I::Crosshair,
             Hit::Scroll | Hit::Effect { .. } | Hit::Point { .. } | Hit::Cut(_) | Hit::Clip { edge: None, .. } | Hit::Key { .. } => I::Grab,
             Hit::CutFade { .. } | Hit::SoundEdge { .. } | Hit::CutEdge { .. } | Hit::ClipFade { .. } | Hit::Clip { edge: Some(_), .. } | Hit::ZoneEdge { .. } => I::ResizingHorizontally,
             Hit::LevelTag(_) => I::ResizingVertically,
@@ -1575,6 +1589,7 @@ impl Timeline {
         let (lanes, framing) = (self.cut_lanes(), self.frame_lanes());
         head_rows(frame, theme, (self.rows.effects_top, &lanes.tag()), (self.rows.keys > 0.0).then_some((self.rows.keys_top, "View")));
         head_rows(frame, theme, (self.rows.frame_top, &framing.tag()), None);
+        head_rows(frame, theme, (self.rows.speed_top, &self.speed_tag()), None);
         lanes.draw_heads(frame, theme);
         framing.draw_heads(frame, theme);
         frame.fill_text(Text { content: "SOUND".into(), position: Point::new(PICK + 4.0, self.rows.seek_top + SEEK / 2.0), color: ink, size: 9.5.into(), align_y: Vertical::Center, ..Default::default() });
@@ -1664,6 +1679,9 @@ impl Timeline {
         }
         if self.frame_lanes().on_tag(p) {
             return Some((FoldLane::Frame, !self.folds.frame));
+        }
+        if self.speed_on_tag(p) {
+            return Some((FoldLane::Speed, !self.folds.speed));
         }
         // The transitions lane: folded, anywhere opens it; open, its name.
         if self.rows.on_transitions(p.y) {
@@ -2888,6 +2906,10 @@ impl Timeline {
         if let Some(message) = Some(p).filter(|p| p.x >= HEAD).and_then(|p| self.cut_lanes().right(p, bounds).or_else(|| self.frame_lanes().right(p, bounds))) {
             return Some(canvas::Action::publish(message).and_capture());
         }
+        // A speed point: taken away (gap 31e).
+        if let Some(speed_lane::SpeedHit::Key { cut, key }) = self.speed_hit(p, bounds) {
+            return Some(canvas::Action::publish(Message::SpeedPoint(cut, SpeedPoint::Remove(key))).and_capture());
+        }
         // A lane's header first, then a point or a line: each has a
         // menu of its own.
         let menu = if p.x < HEAD {
@@ -2965,6 +2987,10 @@ impl Timeline {
             Hit::Join(cut) => Message::SelectJoin(cut),
             h @ Hit::ZoneEdge { .. } => self.press_zone(h, drag, p.x, per_px)?,
             Hit::Zone { join, side } => Message::TransitionZone(join, side),
+            Hit::Speed(h) => match self.speed_press(h, drag) {
+                Some(message) => message,
+                None => return Some(canvas::Action::request_redraw().and_capture()),
+            },
             Hit::Auto(group, h) => match self.cut_group(group).press(h, p, state.ctrl) {
                 Ok(d) => {
                     *drag = Drag::Auto(group, d);
@@ -3135,6 +3161,7 @@ impl Timeline {
                 *x1 = x;
                 return Some(canvas::Action::request_redraw().and_capture());
             }
+            Drag::SpeedKey { cut, key } => self.speed_drag(*cut, *key, Point::new(x, position.y - bounds.y), bounds)?,
             Drag::Auto(group, d) => {
                 let message = self.cut_group(*group).drag(d, Point::new(x, position.y - bounds.y), bounds, self.held);
                 return Some(message.map_or_else(canvas::Action::request_redraw, canvas::Action::publish).and_capture());
@@ -3174,7 +3201,7 @@ fn release(drag: Drag) -> Option<canvas::Action<Message>> {
         // The drawn zone and the lanes' drags are let go in `Marks::update`,
         // which knows the times.
         Drag::Zone { .. } | Drag::Auto(..) | Drag::Range { .. } => Some(canvas::Action::request_redraw().and_capture()),
-        Drag::Playhead | Drag::Key { .. } | Drag::Effect { .. } | Drag::Trim { .. } | Drag::MusicMove { .. } | Drag::MusicTrim { .. } | Drag::Fade { .. } | Drag::Point { .. } | Drag::Bend { .. } | Drag::Level { .. } | Drag::Crossfade { .. } | Drag::SoundEdge { .. } | Drag::EdgeLength { .. } => {
+        Drag::Playhead | Drag::Key { .. } | Drag::Effect { .. } | Drag::Trim { .. } | Drag::MusicMove { .. } | Drag::MusicTrim { .. } | Drag::Fade { .. } | Drag::Point { .. } | Drag::Bend { .. } | Drag::SpeedKey { .. } | Drag::Level { .. } | Drag::Crossfade { .. } | Drag::SoundEdge { .. } | Drag::EdgeLength { .. } => {
             Some(canvas::Action::publish(Message::ScrubDone).and_capture())
         }
     }
@@ -3218,6 +3245,8 @@ impl canvas::Program<Message> for Marks {
         let mut frame = Frame::new(renderer, bounds.size());
         draw_rows(&mut frame, theme, self, bounds, self.rows.effects_top, (self.rows.keys > 0.0).then_some(self.rows.keys_top));
         draw_rows(&mut frame, theme, self, bounds, self.rows.frame_top, None);
+        draw_rows(&mut frame, theme, self, bounds, self.rows.speed_top, None);
+        self.draw_speed(&mut frame, theme, bounds);
         for group in [false, true] {
             self.cut_group(group).draw(&mut frame, theme, bounds, if let Drag::Auto(g, d) = drag && *g == group { Some(d) } else { None });
         }
@@ -3842,10 +3871,11 @@ mod tests {
         assert!(matches!(at(2.0, lanes.y(2, &t.blocks[0].cut.automation[0], 150.0)), Hit::Auto(true, LaneHit::Point { lane: 2, owner: 0, t }) if t == 2.0));
         let (top, h) = lanes.lane(0);
         assert!(matches!(at(0.5, top + h / 2.0), Hit::Auto(true, LaneHit::Empty { lane: 0, owner: 0 })));
-        // Folded, it takes one row and no lanes.
+        // Folded, it takes one row and no lanes: the Speed row (gap 31e)
+        // comes right under it.
         t.folds.frame = true;
         t.rows = Rows::new(1.0, false, t.folds, 0);
-        assert_eq!(t.rows.keys_top, t.rows.frame_auto_top);
+        assert_eq!(t.rows.speed_top, t.rows.frame_auto_top);
     }
 
     #[test]
@@ -4507,6 +4537,8 @@ pub enum FoldLane {
     Effects,
     /// The cuts' Frame row's lanes (gap 107).
     Frame,
+    /// The cuts' Speed row's lane (gap 31e).
+    Speed,
     OverlayEffects,
     TextEffects,
     /// Their Motion rows' lanes (place).
@@ -4525,6 +4557,8 @@ pub struct Folds {
     pub effects: bool,
     /// The cuts' Frame row's lanes (gap 107).
     pub frame: bool,
+    /// The cuts' Speed row's lane (gap 31e).
+    pub speed: bool,
     pub overlay_effects: bool,
     pub text_effects: bool,
     pub overlay_motion: bool,
@@ -4533,7 +4567,7 @@ pub struct Folds {
 
 impl Default for Folds {
     fn default() -> Self {
-        Folds { text: true, overlay: true, sfx2: true, marks: false, transitions: false, effects: true, frame: true, overlay_effects: true, text_effects: true, overlay_motion: true, text_motion: true }
+        Folds { text: true, overlay: true, sfx2: true, marks: false, transitions: false, effects: true, frame: true, speed: true, overlay_effects: true, text_effects: true, overlay_motion: true, text_motion: true }
     }
 }
 
@@ -4547,6 +4581,7 @@ impl Folds {
             FoldLane::Transitions => &mut self.transitions,
             FoldLane::Effects => &mut self.effects,
             FoldLane::Frame => &mut self.frame,
+            FoldLane::Speed => &mut self.speed,
             FoldLane::OverlayEffects => &mut self.overlay_effects,
             FoldLane::TextEffects => &mut self.text_effects,
             FoldLane::OverlayMotion => &mut self.overlay_motion,

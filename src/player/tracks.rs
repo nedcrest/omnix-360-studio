@@ -136,6 +136,7 @@ impl App {
             }
             // At another speed the playing cut plays again from where it
             // is in its clip.
+            Message::SpeedPoint(i, change) => self.on_speed_point(i, change),
             Message::CutSpeed(cut, rate) => {
                 if self.op(Op::Cut(crate::model::ops::cuts::CutOp::Speed { cut, rate })).is_some() {
                     self.reload_cut_sound();

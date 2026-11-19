@@ -707,6 +707,10 @@ I want."
   the main timeline (its speed lane folding open under the cut, like
   volume points), for a quick change without the window. Both edit the
   same data: one list of speed points per cut, in the footage's time.
+  **Built 2026-11-19, waiting for the user's check** (`84e3b75`): the
+  Speed row under the Frame lanes (`timeline/speed_lane.rs`), on the
+  window's scale and rules; press on a curve puts a point, drag moves,
+  right-click removes.
 - **Data.** `Cut.speed_keys: Vec<SpeedKey>` (footage time, speed, ease),
   optional; a constant speed is one point. The edit's time is the
   integral of 1/speed over the footage (31's mapping, every place that

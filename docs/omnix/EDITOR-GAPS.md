@@ -507,7 +507,7 @@ Steps:
   docs (8: `docs/guide/stingers.md`) are done. (9, user, 2026-11-17)
   the user tests the whole of it by hand, from fetching a pack in
   Dailix to an exported film with stingers: the checklist in
-  `.analysis/STINGERS-CHECK.md`.
+  `.analysis/TO-TEST.md` (with gap 4's).
 
   **Before step 2, shared contracts — made (user, 2026-11-17: «so a
   refactor stays cheaper than when a whole system has grown on it»;

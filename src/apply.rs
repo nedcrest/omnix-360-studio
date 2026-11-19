@@ -316,7 +316,8 @@ fn sound_lines(s: &Sounding, volume: &[crate::project::VolumeKey]) -> Vec<String
         lines.push(format!("sound: {}", said.join(", ")));
     }
     if !volume.is_empty() {
-        lines.push(format!("points: {}", volume.iter().map(|k| format!("{:.2} s {:+.1} dB", k.t, k.volume)).collect::<Vec<_>>().join(", ")));
+        let bent = |k: &crate::project::VolumeKey| if k.curve == 0.0 { String::new() } else { format!(" (bent {:+.2} after)", k.curve) };
+        lines.push(format!("points: {}", volume.iter().map(|k| format!("{:.2} s {:+.1} dB{}", k.t, k.volume, bent(k))).collect::<Vec<_>>().join(", ")));
     }
     lines
 }
@@ -489,7 +490,7 @@ mod tests {
         c.keyframes.set(1.0, view, 0.0, &|_, _| None);
         (c.stabilize, c.lut, c.audio) = (Some(crate::stab::Mode::Horizon), Some("dlogm".into()), Some("voice.flac".into()));
         (c.even, c.sound_before, c.loudness) = (true, 0.5, Some(-23.0));
-        c.volume = vec![VolumeKey { t: 1.0, volume: -6.0 }];
+        c.volume = vec![VolumeKey { t: 1.0, volume: -6.0, curve: 0.0 }];
         let mut p = Project { cuts: vec![c], aspect: Some(crate::view::Aspect(16, 9)), ..Project::default() };
         (p.music.volume, p.music.sync) = (-3.0, true);
         p.music.clips.push(MusicClip { input: "song.wav".into(), end: 10.0, fade_out: 2.0, beats: Some(crate::project::Beats { threshold: 0.4, snap: true }), ..MusicClip::default() });

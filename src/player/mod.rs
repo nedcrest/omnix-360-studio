@@ -458,6 +458,11 @@ enum Message {
     /// A point on a cut's or a sound clip's own volume line, added at this
     /// time in its file and level (dB); selected; dragged.
     PointAdd(Own, f64, f64),
+    /// A click on a line: a point there, one undo step (gap 33h).
+    PointClick(Own, f64, f64),
+    /// The stretch after point `usize` bent by a curve (gap 33h); `true`:
+    /// done at once (Alt's straightening), else a drag's step.
+    LineBend(Own, usize, f64, bool),
     PointSelect(Own, usize),
     PointMove(Own, usize, f64, f64),
     /// The mix: the clips' sound and each sound track, in dB.
@@ -1440,7 +1445,7 @@ impl App {
                 self.on_mending(m);
                 Task::none()
             }
-            m @ (Message::AddSound { .. } | Message::SoundPicked { .. } | Message::SoundProbed { .. } | Message::Waveform { .. } | Message::Beats { .. } | Message::ClipBeats { .. } | Message::TrackSync { .. } | Message::PullBeat { .. } | Message::CutWave { .. } | Message::SelectMusic { .. } | Message::PointAdd { .. } | Message::PointSelect { .. } | Message::PointMove { .. } | Message::MusicMove { .. } | Message::MusicTrim { .. } | Message::Fade { .. } | Message::Level { .. } | Message::Listen { .. } | Message::SoundLevel { .. } | Message::TrackLevel { .. } | Message::DuckDepth { .. } | Message::Duck | Message::Ducked { .. } | Message::LevelDone) => self.on_tracks(m),
+            m @ (Message::AddSound { .. } | Message::SoundPicked { .. } | Message::SoundProbed { .. } | Message::Waveform { .. } | Message::Beats { .. } | Message::ClipBeats { .. } | Message::TrackSync { .. } | Message::PullBeat { .. } | Message::CutWave { .. } | Message::SelectMusic { .. } | Message::PointAdd { .. } | Message::PointClick { .. } | Message::LineBend { .. } | Message::PointSelect { .. } | Message::PointMove { .. } | Message::MusicMove { .. } | Message::MusicTrim { .. } | Message::Fade { .. } | Message::Level { .. } | Message::Listen { .. } | Message::SoundLevel { .. } | Message::TrackLevel { .. } | Message::DuckDepth { .. } | Message::Duck | Message::Ducked { .. } | Message::LevelDone) => self.on_tracks(m),
             Message::Snapped(at, inner) => {
                 self.snap_line = at;
                 self.update(*inner)

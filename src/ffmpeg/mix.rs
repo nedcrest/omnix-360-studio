@@ -240,7 +240,10 @@ fn level_filter(base: f64, keys: &[crate::project::VolumeKey], t: &str) -> Strin
     let mut db = format!("{}", keys[keys.len() - 1].volume);
     for w in keys.windows(2).rev() {
         let (a, b) = (w[0], w[1]);
-        db = format!("if(lt({t},{}),{}+({})*({t}-{})/{},{db})", b.t, a.volume, b.volume - a.volume, a.t, (b.t - a.t).max(1e-9));
+        // Straight, or bent as `project::bend` bends it (gap 33h).
+        let x = format!("({t}-{})/{}", a.t, (b.t - a.t).max(1e-9));
+        let x = if a.curve == 0.0 { x } else { format!("pow(max({x},0),{})", crate::project::bend_power(a.curve)) };
+        db = format!("if(lt({t},{}),{}+({})*{x},{db})", b.t, a.volume, b.volume - a.volume);
     }
     db = format!("if(lt({t},{}),{},{db})", keys[0].t, keys[0].volume);
     let off = crate::project::OFF_DB;
@@ -349,7 +352,7 @@ mod tests {
 
     #[test]
     fn a_muted_cut_is_silent_in_the_mix_whatever_its_points() {
-        let up = [crate::project::VolumeKey { t: 3.0, volume: 6.0 }];
+        let up = [crate::project::VolumeKey { t: 3.0, volume: 6.0, curve: 0.0 }];
         let music = crate::project::Music::default();
         let mix = Mix { sound_db: 0.0, tracks: vec![&music], length: 8.0, fades: Default::default() };
         let (a, b) = (Path::new("a.mp4"), Path::new("b.mp4"));
@@ -366,7 +369,7 @@ mod tests {
     #[test]
     fn a_cut_s_sound_plays_at_its_speed() {
         use crate::speed::{Speed, SpeedKey};
-        let up = [crate::project::VolumeKey { t: 3.0, volume: 6.0 }, crate::project::VolumeKey { t: 5.0, volume: 0.0 }];
+        let up = [crate::project::VolumeKey { t: 3.0, volume: 6.0, curve: 0.0 }, crate::project::VolumeKey { t: 5.0, volume: 0.0, curve: 0.0 }];
         let music = crate::project::Music::default();
         let mix = Mix { sound_db: 0.0, tracks: vec![&music], length: 8.0, fades: Default::default() };
         let (twice, quarter) = (Speed::constant(2.0), Speed::constant(0.25));
@@ -418,7 +421,10 @@ mod tests {
         let dir = testmedia::dir("level-filter");
         let (plain, levelled) = (dir.join("plain.wav"), dir.join("levelled.wav"));
         testmedia::tone(&plain, 3.0);
-        let keys = [crate::project::VolumeKey { t: 0.5, volume: 0.0 }, crate::project::VolumeKey { t: 1.5, volume: -12.0 }, crate::project::VolumeKey { t: 2.5, volume: 6.0 }];
+        // The second line bent (gap 33h): the export follows the curve too
+        // (gently: a tenth of a second is measured at once, and a strong
+        // bend changes within it).
+        let keys = [crate::project::VolumeKey { t: 0.5, volume: 0.0, curve: 0.0 }, crate::project::VolumeKey { t: 1.5, volume: -12.0, curve: 0.3 }, crate::project::VolumeKey { t: 2.5, volume: 6.0, curve: 0.0 }];
         let filter = level_filter(-3.0, &keys, "t");
         testmedia::ffmpeg(&["-i", plain.to_str().unwrap(), "-af", &filter, levelled.to_str().unwrap()]);
         let (base, got) = (crate::ffmpeg::audio_levels(&plain, 0.1).unwrap(), crate::ffmpeg::audio_levels(&levelled, 0.1).unwrap());

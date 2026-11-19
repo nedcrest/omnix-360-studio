@@ -22,7 +22,7 @@ pub(crate) fn film() -> Project {
     let edge = |look, seconds| Some(Edge { look, seconds, params: Default::default() });
     let mut a = Cut::new("a.mp4".into(), 10.0, 16.0);
     a.marks = vec![Mark { t: 11.0, note: "wave".into() }, Mark { t: 15.0, note: String::new() }];
-    a.volume = vec![VolumeKey { t: 12.0, volume: 0.0 }, VolumeKey { t: 14.0, volume: -6.0 }];
+    a.volume = vec![VolumeKey { t: 12.0, volume: 0.0, curve: 0.0 }, VolumeKey { t: 14.0, volume: -6.0, curve: 0.0 }];
     a.effects = vec![crate::grade::EffectKey { t: 13.0, grade: Default::default(), ease: Default::default() }];
     a.automation = vec![crate::automation::AutoClip {
         param: "exposure".into(),
@@ -40,7 +40,7 @@ pub(crate) fn film() -> Project {
     let mut d = Cut::new("d.mp4".into(), 20.0, 23.0);
     (d.edge_out, d.sound_before) = (edge(Look::EdgeFade, 1.5), 0.7);
     let mut p = Project { cuts: vec![a, b, c, d], ..Default::default() };
-    p.music.clips.push(MusicClip { input: "song.wav".into(), at: 0.0, start: 0.0, end: 20.0, fade_in: 1.0, fade_out: 2.0, volume: vec![VolumeKey { t: 8.0, volume: -3.0 }], ..Default::default() });
+    p.music.clips.push(MusicClip { input: "song.wav".into(), at: 0.0, start: 0.0, end: 20.0, fade_in: 1.0, fade_out: 2.0, volume: vec![VolumeKey { t: 8.0, volume: -3.0, curve: 0.0 }], ..Default::default() });
     p.music.sync = true;
     p.voice.clips.push(MusicClip { input: "take.wav".into(), at: 4.0, start: 1.0, end: 3.0, ..Default::default() });
     p.overlays = vec![serde_json::from_value(serde_json::json!({ "sync": true, "items": [{ "input": "logo.png", "at": 3.0, "in": 0.0, "out": 6.0 }] })).unwrap()];

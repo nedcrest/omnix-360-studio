@@ -185,7 +185,7 @@ impl App {
             Message::SelectMusic(which, i) => {
                 self.pick(Selection::clip_at(&self.edit, which, i));
             }
-            m @ (Message::PointAdd(..) | Message::PointSelect(..) | Message::PointMove(..)) => self.on_points(m),
+            m @ (Message::PointAdd(..) | Message::PointClick(..) | Message::LineBend(..) | Message::PointSelect(..) | Message::PointMove(..)) => self.on_points(m),
             // A stale index (the clip gone mid-drag) is no undo step.
             Message::MusicMove(which, i, _, _) if i >= self.edit.track(which).clips.len() => {}
             Message::MusicTrim(which, i, ..) if i >= self.edit.track(which).clips.len() => {}
@@ -279,6 +279,19 @@ impl App {
                 let t = t.clamp(start, end);
                 self.sound_op(own, |sound| SoundOp::AddPoint { sound, t, db });
                 self.select_point_at(own, t);
+            }
+            Message::PointClick(own, t, db) => {
+                let Some((_, (start, end))) = self.edit.own_line(own) else { return };
+                let t = t.clamp(start, end);
+                self.sound_op(own, |sound| SoundOp::AddPoint { sound, t, db });
+                self.select_point_at(own, t);
+            }
+            Message::LineBend(own, key, curve, at_once) => {
+                let Some(t) = self.edit.own_line(own).and_then(|(keys, _)| keys.get(key).map(|k| k.t)) else { return };
+                if !at_once {
+                    self.edit.begin();
+                }
+                self.sound_op(own, |sound| SoundOp::Bend { sound, t, curve });
             }
             Message::PointSelect(own, i) => self.select_point(own, i),
             // A point gone mid-drag (an undo) is no undo step, nor an index panic.

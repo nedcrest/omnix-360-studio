@@ -221,20 +221,51 @@ pub fn ramp(x: f64, secs: f64) -> f64 {
     if secs > 0.0 { (x / secs).clamp(0.0, 1.0) } else { 1.0 }
 }
 
-/// A volume point: `volume` dB at time `t`, straight lines (in dB) between
-/// points, held before the first and after the last.
+/// A volume point: `volume` dB at time `t`, lines (in dB) between points,
+/// held before the first and after the last. The line after it is
+/// straight, or bent by `curve` (gap 33h, −1..1: `bend`).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct VolumeKey {
     pub t: f64,
     pub volume: f64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub curve: f64,
+}
+
+/// How far a bent line between two points has gone, `x` (0..1) of the way
+/// from one to the next by time: `x^e`, `e = 2^(BEND·curve)` — a curve of
+/// 1 starts slow and ends fast, −1 the other way, 0 straight. The
+/// export's ffmpeg expression (`ffmpeg::mix`) is this.
+pub fn bend(x: f64, curve: f64) -> f64 {
+    if curve == 0.0 { x } else { x.clamp(0.0, 1.0).powf(bend_power(curve)) }
+}
+
+/// `bend`'s power for `curve`.
+pub fn bend_power(curve: f64) -> f64 {
+    2f64.powf(BEND * curve.clamp(-1.0, 1.0))
+}
+
+/// How strongly a curve of ±1 bends: `x^4` and `x^¼`.
+const BEND: f64 = 2.0;
+
+/// The curve that takes a line from `a` to `b` dB through `db` at `x` of
+/// the way (by time, 0..1): what dragging the line there asks (the
+/// timeline, gap 33h). A flat line can't bend: 0.
+pub fn curve_through(a: f64, b: f64, x: f64, db: f64) -> f64 {
+    if (b - a).abs() < 1e-6 {
+        return 0.0;
+    }
+    let (share, x) = (((db - a) / (b - a)).clamp(0.01, 0.99), x.clamp(0.05, 0.95));
+    // x^e = share, e = 2^(BEND·curve).
+    ((share.ln() / x.ln()).log2() / BEND).clamp(-1.0, 1.0)
 }
 
 /// The level `keys` give at `t`, dB; 0 without any.
 pub fn volume_at(keys: &[VolumeKey], t: f64) -> f64 {
     let i = keys.partition_point(|k| k.t <= t);
     match (i.checked_sub(1).map(|j| keys[j]), keys.get(i).copied()) {
-        (Some(a), Some(b)) => a.volume + (b.volume - a.volume) * (t - a.t) / (b.t - a.t).max(1e-9),
+        (Some(a), Some(b)) => a.volume + (b.volume - a.volume) * bend((t - a.t) / (b.t - a.t).max(1e-9), a.curve),
         (Some(k), None) | (None, Some(k)) => k.volume,
         (None, None) => 0.0,
     }
@@ -247,7 +278,7 @@ pub const SAME_POINT: f64 = 0.01;
 /// A sound track's points and a cut's are both lists of these.
 pub fn add_volume_key(keys: &mut Vec<VolumeKey>, t: f64, db: f64) -> usize {
     let i = keys.partition_point(|k| k.t <= t);
-    keys.insert(i, VolumeKey { t, volume: db });
+    keys.insert(i, VolumeKey { t, volume: db, curve: 0.0 });
     i
 }
 
@@ -269,7 +300,7 @@ pub fn move_volume_key(keys: &mut [VolumeKey], i: usize, t: f64, db: f64, range:
     }
     let lo = i.checked_sub(1).map_or(range.0, |j| keys[j].t + SAME_POINT).max(range.0);
     let hi = keys.get(i + 1).map_or(range.1, |k| k.t - SAME_POINT).min(range.1);
-    keys[i] = VolumeKey { t: t.clamp(lo, hi.max(lo)), volume: db };
+    keys[i] = VolumeKey { t: t.clamp(lo, hi.max(lo)), volume: db, curve: keys[i].curve };
 }
 
 impl Music {
@@ -294,7 +325,7 @@ impl Music {
             if times.iter().all(|&t| volume_at(&line, edit(t)).abs() < 1e-9) {
                 continue;
             }
-            c.volume = times.into_iter().map(|t| VolumeKey { t, volume: volume_at(&c.volume, t) + volume_at(&line, edit(t)) }).collect();
+            c.volume = times.into_iter().map(|t| VolumeKey { t, volume: volume_at(&c.volume, t) + volume_at(&line, edit(t)), curve: 0.0 }).collect();
         }
     }
 
@@ -2519,7 +2550,7 @@ mod tests {
         assert_eq!((p.cuts.len(), p.sound.volume, p.music.volume), (0, 0.0, -3.0));
         assert_eq!(p.music.clips[0].input, dir.join("song.mp3"));
         assert_eq!(p.music.end(), 142.0);
-        let keys = [VolumeKey { t: 10.0, volume: -6.0 }, VolumeKey { t: 20.0, volume: 0.0 }];
+        let keys = [VolumeKey { t: 10.0, volume: -6.0, curve: 0.0 }, VolumeKey { t: 20.0, volume: 0.0, curve: 0.0 }];
         assert_eq!([5.0, 10.0, 15.0, 25.0].map(|t| volume_at(&keys, t)), [-6.0, -6.0, -3.0, 0.0]);
         assert_eq!(volume_at(&[], 3.0), 0.0);
         p.save(&dir.join("again.json")).unwrap();
@@ -2670,7 +2701,7 @@ mod tests {
     #[test]
     fn a_sound_clips_own_level_follows_its_file() {
         let mut c = MusicClip { input: "take.wav".into(), at: 10.0, start: 2.0, end: 8.0, gain: 3.0, ..Default::default() };
-        c.volume = vec![VolumeKey { t: 4.0, volume: 0.0 }, VolumeKey { t: 6.0, volume: -6.0 }];
+        c.volume = vec![VolumeKey { t: 4.0, volume: 0.0, curve: 0.0 }, VolumeKey { t: 6.0, volume: -6.0, curve: 0.0 }];
         // Edit 13 s is the file's 5 s, half way down the points' ramp.
         assert_eq!(c.own_db_at(13.0), 0.0);
         // Moved, its points go with it.
@@ -2707,12 +2738,12 @@ mod tests {
         assert_eq!(p.before(Own::Clip(SoundTrack::Voice, 1)), None);
         // The first take normalized up 5 dB and pulled down 2 at its end.
         p.voice.clips[1].gain = 5.0;
-        p.voice.clips[1].volume = vec![VolumeKey { t: 3.0, volume: 0.0 }, VolumeKey { t: 4.0, volume: -2.0 }];
+        p.voice.clips[1].volume = vec![VolumeKey { t: 3.0, volume: 0.0, curve: 0.0 }, VolumeKey { t: 4.0, volume: -2.0, curve: 0.0 }];
         p.voice.clips[0].gain = 1.0;
         assert!(p.continue_level(Own::Clip(SoundTrack::Voice, 0)));
         // It starts at 3 dB in all, flat: 1 of its own and +2 of points.
         let c = &p.voice.clips[0];
-        assert_eq!(c.volume, vec![VolumeKey { t: 0.0, volume: 2.0 }, VolumeKey { t: 4.0, volume: 2.0 }]);
+        assert_eq!(c.volume, vec![VolumeKey { t: 0.0, volume: 2.0, curve: 0.0 }, VolumeKey { t: 4.0, volume: 2.0, curve: 0.0 }]);
         // And back to the file as it is.
         p.own_sound(Own::Clip(SoundTrack::Voice, 0)).unwrap().original();
         assert_eq!((p.voice.clips[0].gain, p.voice.clips[0].volume.len()), (0.0, 0));
@@ -2777,17 +2808,17 @@ mod tests {
 
     #[test]
     fn volume_points_at_their_edges() {
-        let keys = [VolumeKey { t: 1.0, volume: -6.0 }, VolumeKey { t: 1.0, volume: 6.0 }, VolumeKey { t: 3.0, volume: 0.0 }];
+        let keys = [VolumeKey { t: 1.0, volume: -6.0, curve: 0.0 }, VolumeKey { t: 1.0, volume: 6.0, curve: 0.0 }, VolumeKey { t: 3.0, volume: 0.0, curve: 0.0 }];
         // Two points at one time: the later one wins from there on, no NaN.
         assert!(volume_at(&keys, 1.0).is_finite());
         assert_eq!(volume_at(&keys, 0.0), -6.0);
         assert_eq!(volume_at(&[], 5.0), 0.0);
         // A point near another is that point, not a new one.
-        let mut keys = vec![VolumeKey { t: 2.0, volume: -3.0 }];
+        let mut keys = vec![VolumeKey { t: 2.0, volume: -3.0, curve: 0.0 }];
         assert_eq!(volume_key_at(&mut keys, 2.005), 0);
         assert_eq!(keys.len(), 1);
         // Moved within a range narrower than its neighbours leave: held in it.
-        let mut keys = vec![VolumeKey { t: 1.0, volume: 0.0 }, VolumeKey { t: 2.0, volume: 0.0 }, VolumeKey { t: 3.0, volume: 0.0 }];
+        let mut keys = vec![VolumeKey { t: 1.0, volume: 0.0, curve: 0.0 }, VolumeKey { t: 2.0, volume: 0.0, curve: 0.0 }, VolumeKey { t: 3.0, volume: 0.0, curve: 0.0 }];
         move_volume_key(&mut keys, 1, 9.0, -4.0, (0.0, 10.0));
         assert!(keys[1].t < 3.0 && keys[1].t > 1.0 && keys[1].volume == -4.0);
         move_volume_key(&mut keys, 1, 2.5, 0.0, (2.2, 2.3));

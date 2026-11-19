@@ -157,7 +157,7 @@ pub fn duck(line: &[VolumeKey], speech: &[(f64, f64)], depth: f64) -> Vec<Volume
     // Points closer than a hundredth of a second are one (as `volume_key_at`
     // has it): a bend on an existing point doesn't make a second.
     times.dedup_by(|a, b| (*a - *b).abs() < 0.01);
-    times.into_iter().map(|t| VolumeKey { t, volume: volume_at(line, t) + at(&bends, t) }).collect()
+    times.into_iter().map(|t| VolumeKey { t, volume: volume_at(line, t) + at(&bends, t), curve: 0.0 }).collect()
 }
 
 /// The line `duck` made from `before`'s, with that duck taken out: each
@@ -166,7 +166,7 @@ pub fn duck(line: &[VolumeKey], speech: &[(f64, f64)], depth: f64) -> Vec<Volume
 /// the same points, so a line left as `duck` made it comes back exactly.
 pub fn unduck(line: &[VolumeKey], before: &crate::project::Ducked) -> Vec<VolumeKey> {
     let bends = bends(&before.speech, before.depth);
-    let mut keys: Vec<VolumeKey> = line.iter().map(|k| VolumeKey { t: k.t, volume: k.volume - at(&bends, k.t) }).collect();
+    let mut keys: Vec<VolumeKey> = line.iter().map(|k| VolumeKey { t: k.t, volume: k.volume - at(&bends, k.t), curve: 0.0 }).collect();
     let mut i = 0;
     while i < keys.len() {
         let bend = bends.iter().any(|b| (b.0 - keys[i].t).abs() < 0.01);
@@ -257,7 +257,7 @@ mod tests {
     #[test]
     fn the_music_goes_down_under_speech_on_top_of_its_own_line() {
         // The music's own line falls from 0 to −6 dB over 0..20 s.
-        let line = [VolumeKey { t: 0.0, volume: 0.0 }, VolumeKey { t: 20.0, volume: -6.0 }];
+        let line = [VolumeKey { t: 0.0, volume: 0.0, curve: 0.0 }, VolumeKey { t: 20.0, volume: -6.0, curve: 0.0 }];
         let ducked = duck(&line, &[(5.0, 8.0)], 12.0);
         let at = |t: f64| volume_at(&ducked, t);
         assert!((at(0.0) - 0.0).abs() < 1e-9 && (at(20.0) + 6.0).abs() < 1e-9, "its own line kept");
@@ -289,7 +289,7 @@ mod tests {
 
     #[test]
     fn pressed_again_it_replaces_the_duck_before() {
-        let song = crate::project::MusicClip { input: "s.wav".into(), at: 0.0, start: 0.0, end: 20.0, volume: vec![VolumeKey { t: 2.0, volume: -3.0 }, VolumeKey { t: 15.0, volume: 0.0 }], ..Default::default() };
+        let song = crate::project::MusicClip { input: "s.wav".into(), at: 0.0, start: 0.0, end: 20.0, volume: vec![VolumeKey { t: 2.0, volume: -3.0, curve: 0.0 }, VolumeKey { t: 15.0, volume: 0.0, curve: 0.0 }], ..Default::default() };
         let speech = [(5.0, 8.0)];
         let once = |depth: f64| {
             let mut m = crate::project::Music::default();

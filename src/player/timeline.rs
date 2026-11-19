@@ -205,6 +205,10 @@ const SNAP_LINE: iced::Color = iced::Color::from_rgb(1.0, 0.85, 0.25);
 const VOLUME_TOP: f64 = 6.0;
 const VOLUME_BOTTOM: f64 = crate::project::OFF_DB;
 const POINT: f32 = 4.0;
+/// A volume line is drawn through its level every this many pixels, so a
+/// bent stretch reads as the curve it is.
+const LINE_STEP: f32 = 3.0;
+
 /// Two presses on a level tag this close are a double-click.
 const DOUBLE_CLICK: std::time::Duration = std::time::Duration::from_millis(400);
 /// A level dragged this close to 0 dB is 0 dB.
@@ -570,6 +574,10 @@ pub enum Drag {
     Fade { own: Own, in_edge: bool, x0: f32, from: f64, per_px: f64 },
     /// A point on a cut's or a sound clip's own volume line.
     Point { own: Own, key: usize },
+    /// The stretch of `own`'s line after point `key` pressed at `x0`,
+    /// `y0` (own time `t`, level `db` there): dragged, it bends (gap
+    /// 33h); let go unmoved, a point is added there.
+    Bend { own: Own, key: usize, x0: f32, y0: f32, t: f64, db: f64, moved: bool },
     /// A level tag dragged up or down from `y0`, the level `from` then.
     Level { own: Own, y0: f32, from: f64 },
     /// Dragging cut `cut`'s effect keyframe `key` to another time.
@@ -873,6 +881,32 @@ impl Timeline {
             let k = o.keys.iter().position(|k| k.t >= o.start && k.t <= o.end() && (self.x(o.edit(k.t), b) - p.x).abs() <= PICK && (Self::volume_y(o.lane, k.volume) - p.y).abs() <= PICK)?;
             Some((own, k))
         })
+    }
+
+    /// A press on `own`'s line at `p`. Between two points: Alt makes the
+    /// stretch straight; else it's held (`Drag::Bend`: dragged it bends,
+    /// a click adds a point). Before the first point or after the last,
+    /// a point added there and dragged on.
+    fn press_line(&self, drag: &mut Drag, own: Own, p: Point, b: Rectangle) -> Option<Message> {
+        let o = self.own_place(own)?;
+        let (t, db) = self.own_point(own, p, b)?;
+        let i = o.keys.partition_point(|k| k.t <= t);
+        if i == 0 || i >= o.keys.len() {
+            return self.add_point(drag, own, p, b);
+        }
+        if self.held.alt() {
+            return Some(Message::LineBend(own, i - 1, 0.0, true));
+        }
+        *drag = Drag::Bend { own, key: i - 1, x0: p.x, y0: p.y, t, db, moved: false };
+        None
+    }
+
+    /// The curve that bends `own`'s stretch after point `key` through `p`.
+    fn bend_to(&self, own: Own, key: usize, p: Point, b: Rectangle) -> Option<f64> {
+        let o = self.own_place(own)?;
+        let (from, to) = (o.keys.get(key)?, o.keys.get(key + 1)?);
+        let (t, db) = self.own_point(own, p, b)?;
+        Some(crate::project::curve_through(from.volume, to.volume, (t - from.t) / (to.t - from.t).max(1e-9), db))
     }
 
     /// Adds a point to `own`'s line at `p` and drags it on from there.
@@ -1402,7 +1436,14 @@ impl Timeline {
         let points: Vec<_> = keys.iter().map(|k| if k.t >= start && k.t <= end { (x(k.t), k.volume) } else { (f32::NAN, k.volume) }).collect();
         let selected = self.picked.point().filter(|p| p.0 == own).map(|p| p.1);
         let (l, r) = (x(start) + GAP / 2.0, x(end) - GAP / 2.0);
-        draw_line(frame, b, lane, SOUND_LINE, ((l, at(start)), (r, at(end))), &points, selected);
+        // Its own times along it: every few pixels (a bent stretch drawn as
+        // it sounds, gap 33h) and at each point (its corners sharp).
+        let mut times: Vec<f64> = (0..).map(|n| l + n as f32 * LINE_STEP).take_while(|&px| px < r).map(|px| o.own(self.t(px, b)).clamp(start, end)).collect();
+        times.extend(keys.iter().map(|k| k.t).filter(|t| (start..=end).contains(t)));
+        times.push(end);
+        times.sort_by(f64::total_cmp);
+        let line: Vec<(f32, f64)> = times.iter().map(|&t| (x(t).clamp(l, r), at(t))).collect();
+        draw_line(frame, b, lane, SOUND_LINE, &line, &points, selected);
     }
 
     /// The clip sound lane: under each cut, the waveform of what it plays,
@@ -1578,9 +1619,11 @@ impl Timeline {
             for v in [c.from, c.len(), c.cut.start, c.most, c.cut.sound_before, c.cut.sound_after, c.cut.sound_fade_in, c.cut.sound_fade_out, c.cut.sound_db(), c.cut.gain, c.cut.crossfade] {
                 f(&mut h, v);
             }
+            // Every field of a point: its bend redraws the line too (gap 33h).
             for k in &c.cut.volume {
                 f(&mut h, k.t);
                 f(&mut h, k.volume);
+                f(&mut h, k.curve);
             }
             // Its speed draws its sound at other edit times (the seam).
             for k in &c.cut.speed.keys {
@@ -1597,7 +1640,7 @@ impl Timeline {
                     v.to_bits().hash(&mut h);
                 }
                 for k in &m.clip.volume {
-                    (k.t.to_bits(), k.volume.to_bits()).hash(&mut h);
+                    (k.t.to_bits(), k.volume.to_bits(), k.curve.to_bits()).hash(&mut h);
                 }
                 (ptr(&m.wave), ptr(&m.even_wave), m.hits.as_ref().map_or(0, |b| Arc::as_ptr(b) as usize), format!("{:?}", m.clip.beats), &m.label, &m.level).hash(&mut h);
             }
@@ -2714,17 +2757,17 @@ fn edge_of(l: f32, r: f32, x: f32) -> Option<bool> {
     }
 }
 
-/// A volume line on `lane` from `ends.0` to `ends.1` (x, dB) through
-/// `points` (x, dB; NaN x for one not shown), the `selected` one labelled
-/// with its level.
-fn draw_line(frame: &mut Frame, b: Rectangle, lane: Lane, colour: iced::Color, ends: ((f32, f64), (f32, f64)), points: &[(f32, f64)], selected: Option<usize>) {
+/// A volume line on `lane` through `line` (x, dB, left to right, bent
+/// stretches in steps) with its `points` as dots (x, dB; NaN x for one not
+/// shown), the `selected` one labelled with its level.
+fn draw_line(frame: &mut Frame, b: Rectangle, lane: Lane, colour: iced::Color, line: &[(f32, f64)], points: &[(f32, f64)], selected: Option<usize>) {
     let y = |db| Timeline::volume_y(lane, db);
     let line = Path::new(|p| {
-        p.move_to(Point::new(ends.0.0, y(ends.0.1)));
-        for &(x, db) in points.iter().filter(|p| !p.0.is_nan()) {
-            p.line_to(Point::new(x, y(db)));
+        let mut at = line.iter().map(|&(x, db)| Point::new(x, y(db)));
+        if let Some(first) = at.next() {
+            p.move_to(first);
         }
-        p.line_to(Point::new(ends.1.0, y(ends.1.1)));
+        at.for_each(|q| p.line_to(q));
     });
     frame.stroke(&line, Stroke::default().with_width(1.5).with_color(colour));
     for (i, &(x, db)) in points.iter().enumerate() {
@@ -2896,7 +2939,10 @@ impl Timeline {
             Hit::Point { own, key, delete: true } => Message::Sound(super::sound_ui::SoundMsg::DeletePoint(own, key)),
             Hit::LevelTag(own) => self.tag_press(drag, &mut state.tag_click, own, p)?,
             // A sound point where clicked, dragged on.
-            Hit::NewPoint(own) => self.add_point(drag, own, p, bounds)?,
+            Hit::NewPoint(own) => match self.press_line(drag, own, p, bounds) {
+                Some(message) => message,
+                None => return Some(canvas::Action::request_redraw().and_capture()),
+            },
             Hit::CutSound(cut) => Message::Select(cut),
             Hit::CutEdge { cut, crossfade: true, .. } => {
                 // How far it overlaps the cut before.
@@ -3003,8 +3049,41 @@ impl Timeline {
     }
 
     /// The pointer moved during a drag: what the drag does at `position`.
+    /// A drag on a sound's own line or its handles: a fade, a point, a
+    /// stretch bent (gap 33h), the level tag; `p` in the widget, `shift`
+    /// finer steps.
+    fn drag_line(&self, drag: &mut Drag, p: Point, shift: bool, bounds: Rectangle) -> Option<Message> {
+        Some(match drag {
+            Drag::Fade { own, in_edge, x0, from, per_px } => {
+                // Rightwards lengthens a fade in, leftwards a fade out.
+                let dx = (p.x - *x0) as f64 * *per_px;
+                Message::Fade(*own, *in_edge, *from + if *in_edge { dx } else { -dx })
+            }
+            Drag::Point { own, key } => {
+                let (t, db) = self.own_point(*own, p, bounds)?;
+                Message::PointMove(*own, *key, t, db)
+            }
+            Drag::Bend { own, key, x0, y0, moved, .. } => {
+                *moved |= (p.x - *x0).abs().max((p.y - *y0).abs()) > DRAG_FROM;
+                if !*moved {
+                    return None;
+                }
+                Message::LineBend(*own, *key, self.bend_to(*own, *key, p, bounds)?, false)
+            }
+            Drag::Level { own, y0, from } => {
+                // Up is louder: 0.25 dB a pixel in 0.5 dB steps,
+                // Shift a fifth of that in 0.1 dB steps.
+                let (per_px, step) = if shift { (0.05, 0.1) } else { (0.25, 0.5) };
+                let db = *from + ((*y0 - p.y) as f64 * per_px / step).round() * step;
+                Message::Level(*own, db)
+            }
+            _ => return None,
+        })
+    }
+
     fn drag_to(&self, state: &mut State, position: Point, bounds: Rectangle) -> Option<canvas::Action<Message>> {
         let x = position.x - bounds.x;
+        let shift = state.shift;
         let drag = &mut state.drag;
         let message = match drag {
             Drag::None => return None,
@@ -3065,22 +3144,7 @@ impl Timeline {
                 let dx = (x - *x0) as f64 * *per_px;
                 Message::EdgeSeconds(*cut, *end, *from + if *end == End::In { dx } else { -dx })
             }
-            Drag::Fade { own, in_edge, x0, from, per_px } => {
-                // Rightwards lengthens a fade in, leftwards a fade out.
-                let dx = (x - *x0) as f64 * *per_px;
-                Message::Fade(*own, *in_edge, *from + if *in_edge { dx } else { -dx })
-            }
-            Drag::Point { own, key } => {
-                let (t, db) = self.own_point(*own, Point::new(x, position.y - bounds.y), bounds)?;
-                Message::PointMove(*own, *key, t, db)
-            }
-            Drag::Level { own, y0, from } => {
-                // Up is louder: 0.25 dB a pixel in 0.5 dB steps,
-                // Shift a fifth of that in 0.1 dB steps.
-                let (per_px, step) = if state.shift { (0.05, 0.1) } else { (0.25, 0.5) };
-                let db = *from + ((*y0 - (position.y - bounds.y)) as f64 * per_px / step).round() * step;
-                Message::Level(*own, db)
-            }
+            Drag::Fade { .. } | Drag::Point { .. } | Drag::Bend { .. } | Drag::Level { .. } => self.drag_line(drag, Point::new(x, position.y - bounds.y), shift, bounds)?,
             Drag::MusicTrim { lane, clip, start, x0, from, per_px } => {
                 // File time to edit time is fixed while trimming:
                 // either edge moves, the sound stays put.
@@ -3104,11 +3168,13 @@ fn release(drag: Drag) -> Option<canvas::Action<Message>> {
         Drag::FrameKey { cut, from, to, moved: true, .. } => Some(canvas::Action::publish(Message::FrameKeyMove(cut, from, to)).and_capture()),
         Drag::FrameKey { .. } => Some(canvas::Action::request_redraw().and_capture()),
         Drag::Move { id, .. } | Drag::MusicMove { id, moved: false, .. } => Some(canvas::Action::publish(Message::SelectOne(id)).and_capture()),
+        // A click on the line: a point there, as before (gap 33h).
+        Drag::Bend { own, t, db, moved: false, .. } => Some(canvas::Action::publish(Message::PointClick(own, t, db)).and_capture()),
         Drag::Scroll { .. } => Some(canvas::Action::request_redraw().and_capture()),
         // The drawn zone and the lanes' drags are let go in `Marks::update`,
         // which knows the times.
         Drag::Zone { .. } | Drag::Auto(..) | Drag::Range { .. } => Some(canvas::Action::request_redraw().and_capture()),
-        Drag::Playhead | Drag::Key { .. } | Drag::Effect { .. } | Drag::Trim { .. } | Drag::MusicMove { .. } | Drag::MusicTrim { .. } | Drag::Fade { .. } | Drag::Point { .. } | Drag::Level { .. } | Drag::Crossfade { .. } | Drag::SoundEdge { .. } | Drag::EdgeLength { .. } => {
+        Drag::Playhead | Drag::Key { .. } | Drag::Effect { .. } | Drag::Trim { .. } | Drag::MusicMove { .. } | Drag::MusicTrim { .. } | Drag::Fade { .. } | Drag::Point { .. } | Drag::Bend { .. } | Drag::Level { .. } | Drag::Crossfade { .. } | Drag::SoundEdge { .. } | Drag::EdgeLength { .. } => {
             Some(canvas::Action::publish(Message::ScrubDone).and_capture())
         }
     }
@@ -3324,7 +3390,7 @@ mod tests {
     fn timeline() -> (Timeline, Rectangle) {
         let mut sounds: Vec<SoundLane> = SoundTrack::ALL.iter().map(|&which| SoundLane { which, track: Default::default(), blocks: vec![] }).collect();
         let voice = sounds.iter_mut().find(|l| l.which == SoundTrack::Voice).unwrap();
-        let clip = crate::project::MusicClip { input: "take.wav".into(), at: 2.0, start: 1.0, end: 5.0, fade_in: 1.0, volume: vec![VolumeKey { t: 3.0, volume: 0.0 }], ..Default::default() };
+        let clip = crate::project::MusicClip { input: "take.wav".into(), at: 2.0, start: 1.0, end: 5.0, fade_in: 1.0, volume: vec![VolumeKey { t: 3.0, volume: 0.0, curve: 0.0 }], ..Default::default() };
         voice.track.clips.push(clip.clone());
         voice.blocks.push(MusicBlock { clip, label: "take".into(), most: f64::INFINITY, wave: None, even_wave: None, hits: None, level: "0 dB".into() });
         let t = Timeline {
@@ -3492,7 +3558,7 @@ mod tests {
         let b = &mut t.blocks[0];
         b.cut.speed = crate::speed::Speed::constant(2.0);
         let (start, from) = (b.cut.start, b.from);
-        b.cut.volume = vec![crate::project::VolumeKey { t: start + 1.0, volume: -6.0 }];
+        b.cut.volume = vec![crate::project::VolumeKey { t: start + 1.0, volume: -6.0, curve: 0.0 }];
         let o = t.own_place(Own::Cut(0)).unwrap();
         assert_eq!((o.from, o.len), (from, t.blocks[0].len()));
         assert!((o.edit(start + 1.0) - (from + 0.5)).abs() < 1e-12 && (o.own(from + 0.5) - (start + 1.0)).abs() < 1e-12);
@@ -3604,8 +3670,10 @@ mod tests {
         assert!(changed(&|u| u.start = 1.0));
         assert!(changed(&|u| u.clips_db = -3.0));
         assert!(changed(&|u| u.blocks[1].cut.sound_after = 0.5));
-        assert!(changed(&|u| u.blocks[0].cut.volume.push(crate::project::VolumeKey { t: 1.0, volume: -6.0 })));
+        assert!(changed(&|u| u.blocks[0].cut.volume.push(crate::project::VolumeKey { t: 1.0, volume: -6.0, curve: 0.0 })));
         assert!(changed(&|u| u.sounds[0].track.volume = -6.0));
+        // A line bent between its points (gap 33h: it once didn't redraw).
+        assert!(changed(&|u| u.sounds[3].blocks[0].clip.volume[0].curve = 0.5));
         assert!(changed(&|u| u.picked = Picked::Point(Own::Cut(0), 0)));
         assert_ne!(t.sound_key(Rectangle::new(Point::ORIGIN, Size::new(b.width * 2.0, b.height)), &theme), key, "a wider window");
     }
@@ -4012,7 +4080,7 @@ mod tests {
         let x = |s: f64| ruler.x(s, b);
         // The last cut (7..10 s) with a point at clip time 1 s, its sound
         // cut a second short (an L-cut the other way).
-        t.blocks[2].cut.volume = vec![VolumeKey { t: 1.0, volume: 0.0 }];
+        t.blocks[2].cut.volume = vec![VolumeKey { t: 1.0, volume: 0.0, curve: 0.0 }];
         t.blocks[2].cut.sound_after = -1.0;
         let y = Timeline::volume_y(t.rows.cut_lane(), 0.0);
         assert_eq!(t.on_sound_line(Point::new(x(8.5), y), b), Some(Own::Cut(2)));

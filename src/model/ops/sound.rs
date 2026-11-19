@@ -53,6 +53,9 @@ pub enum SoundOp {
     MovePoint { sound: SoundRef, from: f64, t: f64, db: f64 },
     /// The point at `t` (file time) on its line gone.
     DeletePoint { sound: SoundRef, t: f64 },
+    /// The line after the point at `t` bent by `curve` (gap 33h: −1..1,
+    /// `project::bend`; 0 straight).
+    Bend { sound: SoundRef, t: f64, curve: f64 },
     /// Its line started where what plays before it ends
     /// (`Project::continue_level`).
     ContinueLevel { sound: SoundRef },
@@ -123,6 +126,7 @@ pub(super) fn apply(p: &mut Project, op: &SoundOp) -> Result<Outcome, OpError> {
             change(p, sound, |s| point(s.volume, t).map(|i| s.volume.remove(i)))?.ok_or_else(|| OpError::NotFound(format!("point at {t:.2} s on {sound}")))?;
             said(format!("{sound}: point at {t:.2} s removed"))
         }
+        &SoundOp::Bend { sound, t, curve } => bend_line(p, sound, t, curve),
         &SoundOp::ContinueLevel { sound } => continue_level(p, sound),
         &SoundOp::Normalized { sound, lufs, even } => normalized(p, sound, lufs, even),
         SoundOp::Duck { depth, speech } => {
@@ -201,6 +205,20 @@ fn move_point(p: &mut Project, sound: SoundRef, from: f64, t: f64, db: f64) -> R
     })?
     .ok_or_else(|| OpError::NotFound(format!("point at {from:.2} s on {sound}")))?;
     said(format!("{sound}: point {from:.2} s → {:.2} s, {:+.1} dB", now.t, now.volume))
+}
+
+/// The line after the point at `t` bent by `curve`.
+fn bend_line(p: &mut Project, sound: SoundRef, t: f64, curve: f64) -> Result<Outcome, OpError> {
+    if !(-1.0..=1.0).contains(&curve) {
+        return Err(OpError::OutOfRange { what: "curve", value: curve, least: -1.0, most: 1.0 });
+    }
+    let bent = change(p, sound, |s| {
+        let i = point(s.volume, t)?;
+        // The last point has no line after it to bend.
+        (i + 1 < s.volume.len()).then(|| s.volume[i].curve = curve)
+    })?;
+    bent.ok_or_else(|| OpError::NotFound(format!("a line after a point at {t:.2} s on {sound}")))?;
+    said(format!("{sound}: line after {t:.2} s {}", if curve == 0.0 { "straight".to_owned() } else { format!("bent {curve:+.2}") }))
 }
 
 /// Its line continuing the level of the sound before it.
@@ -365,6 +383,34 @@ mod tests {
         assert_eq!(e.batch(&ops).unwrap_err().0, 1);
         assert_eq!(*e, before);
         assert!(!e.undo(), "no step taken");
+    }
+
+    #[test]
+    fn a_line_between_two_points_bends_and_straightens() {
+        use crate::project::{bend, curve_through, volume_at};
+        // The rule: straight at 0, slow then fast at 1, fast then slow at −1.
+        assert_eq!((bend(0.5, 0.0), bend(0.5, 1.0), bend(0.5, -1.0)), (0.5, 0.0625, 0.5f64.powf(0.25)));
+        // Dragged through a middle, the curve that puts it there; flat can't bend.
+        let c = curve_through(-12.0, 0.0, 0.5, -9.0);
+        assert!((-12.0 + 12.0 * bend(0.5, c) - -9.0).abs() < 1e-9, "{c}");
+        let c = curve_through(-12.0, 0.0, 0.3, -6.0);
+        assert!((-12.0 + 12.0 * bend(0.3, c) - -6.0).abs() < 1e-9, "anywhere along it: {c}");
+        // Further than ±1 reaches: as far as it goes.
+        assert_eq!(curve_through(-12.0, 0.0, 0.3, -2.0), -1.0);
+        assert_eq!(curve_through(-6.0, -6.0, 0.5, 0.0), 0.0);
+        // The op, on a song's line.
+        let mut e = edit();
+        let s = song(&e);
+        e.apply(&op(SoundOp::AddPoint { sound: s, t: 2.0, db: -12.0 })).unwrap();
+        e.apply(&op(SoundOp::AddPoint { sound: s, t: 4.0, db: 0.0 })).unwrap();
+        e.apply(&op(SoundOp::Bend { sound: s, t: 2.0, curve: 1.0 })).unwrap();
+        let line = &e.music.clips[0].volume;
+        assert!((volume_at(line, 3.0) - (-12.0 + 12.0 * 0.0625)).abs() < 1e-9, "slow first: {}", volume_at(line, 3.0));
+        assert!(e.apply(&op(SoundOp::Bend { sound: s, t: 4.0, curve: 0.5 })).is_err(), "the last point has no line after it");
+        assert!(e.apply(&op(SoundOp::Bend { sound: s, t: 2.0, curve: 2.0 })).is_err());
+        // Moved, a point keeps its bend.
+        e.apply(&op(SoundOp::MovePoint { sound: s, from: 2.0, t: 2.5, db: -10.0 })).unwrap();
+        assert_eq!(e.music.clips[0].volume[0].curve, 1.0);
     }
 
     #[test]

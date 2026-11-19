@@ -40,7 +40,7 @@ use std::sync::Arc;
 
 mod auto;
 mod speed_lane;
-pub use speed_lane::{SpeedPoint, speed_changed};
+pub use crate::speed::{SpeedPoint, changed as speed_changed};
 use speed_lane::SPEED_LANE;
 
 /// Diamond half-size, and how close a click must land to pick a diamond or

@@ -392,9 +392,51 @@ impl Reading<'_> {
     }
 }
 
+/// What a press or a drag does to a cut's speed points (gap 31e).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SpeedPoint {
+    /// A point at clip time `t`, `rate`.
+    Put(f64, f64),
+    /// Point `usize` to clip time `t`, `rate`.
+    Move(usize, f64, f64),
+    /// Point `usize` taken away.
+    Remove(usize),
+}
+
+/// `speed` (a cut's curve to edit, `Speed::for_editing`) changed as
+/// `change` says: what the op is given. Back at 1× throughout, normal
+/// speed again (no points), as the window stores it.
+pub fn changed(mut speed: Speed, change: SpeedPoint) -> Vec<SpeedKey> {
+    match change {
+        SpeedPoint::Put(t, rate) => {
+            speed.put_key(t, rate, Ease::Smooth);
+        }
+        SpeedPoint::Move(k, t, rate) => speed.move_key(k, t, rate),
+        SpeedPoint::Remove(k) => speed.remove_key(k),
+    }
+    if speed.is_normal() { Vec::new() } else { speed.keys }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cuts_speed_points_are_put_moved_and_taken_away() {
+        // A cut at normal speed from 2 s: a point at 5 s, 2×, after the
+        // 1× it had (a step: the window's rule, the 1× held to it).
+        let normal = Speed::default().for_editing(2.0);
+        let keys = changed(normal, SpeedPoint::Put(5.0, 2.0));
+        assert_eq!(keys.iter().map(|k| (k.t, k.rate)).collect::<Vec<_>>(), [(2.0, 1.0), (5.0, 2.0)]);
+        let two = Speed { keys: keys.clone(), tape: false };
+        let moved = changed(two.clone(), SpeedPoint::Move(1, 6.0, 3.0));
+        assert_eq!((moved[1].t, moved[1].rate), (6.0, 3.0));
+        // Down to its 1× alone: normal speed again.
+        assert!(changed(two, SpeedPoint::Remove(1)).is_empty());
+        let fast = Speed { keys: vec![SpeedKey::held(2.0, 2.0)], tape: false };
+        assert_eq!(changed(fast, SpeedPoint::Remove(0)).len(), 1, "a curve keeps one point");
+    }
+
 
     #[test]
     fn a_curve_is_described_with_its_ramps() {

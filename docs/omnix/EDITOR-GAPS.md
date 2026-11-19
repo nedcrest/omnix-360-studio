@@ -771,6 +771,13 @@ shape, not only its ends.
   gets it once, so effects and speed curves bend the same way).
 - **Approved by the user 2026-11-01** ("like in FL, nice, approved"):
   built with the automation lanes, volume lines first.
+- **Built for volume lines 2026-11-19, waiting for the user's check**
+  (`aab7653`): `VolumeKey.curve`, `project::bend` / `curve_through`,
+  `SoundOp::Bend`, the export's `pow`, the line drawn as it sounds; a
+  press-and-drag bends, a click adds a point, **Alt+click** straightens
+  (a double-click couldn't: its first click adds a point). The
+  automation lanes' points (`AutoPoint`, with their `Ease`) are next,
+  when gap 39's lanes are touched.
 
 ### 37. Object tracking — large (user, 2026-11-01); part of gap 53 (53b) since 2026-11-02
 

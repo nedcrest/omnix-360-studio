@@ -1563,6 +1563,27 @@ was filmed (its name's date, else the file's), with a sidecar; the
 originals only read. The rest of ingest (cards, phones, analysis,
 proxies) stays gap 74.
 
+### 128. A stinger pack split in Dailix, its pieces saved as stingers — medium (user, 2026-11-23)
+
+The user asked whether to copy Omnix's stinger cutter into Dailix.
+Not whole: judging a stinger needs it over a real join (cut point,
+screen / black clear), which only Omnix's renderer shows; two cutters
+would drift apart. What Dailix does well is marking spans, so it takes
+the first half — the pack split into its transitions:
+
+1. **Found by itself**: a pack is transitions one after another with
+   black between them; the frames' brightness (a pure rule, tested on
+   made-up frames and checked on real packs) proposes the spans, «12
+   transitions found».
+2. Looked through in Dailix's player, edges moved with I/O, the
+   unwanted ones dropped.
+3. **Save as stingers**: each span a template in the shared library
+   through Omnix's own core (`omnix stinger save`'s function: one
+   rule, two windows), its cut point at its brightest frame, its
+   licence carried from the pack's line.
+4. In Omnix they wait in Templates, a click puts one on a join; the
+   fine tuning (cut point, blend, level) stays there, over the picture.
+
 ### 127. Outside material laid out again; licences filled in there — small (user, 2026-11-23)
 
 While checking stingers the user found the view unclear: five equal

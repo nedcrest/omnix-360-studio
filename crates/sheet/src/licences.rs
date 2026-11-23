@@ -9,9 +9,15 @@ use std::path::PathBuf;
 /// A licence line for `file`: from where (and when), its licence and
 /// whom to credit, each «to check» where unknown.
 pub fn licence_row(file: &str, from: &str, licence: Option<&str>, by: Option<&str>, date: &str) -> String {
-    let cell = |s: &str| s.chars().map(|c| if c == '|' { '/' } else if c.is_control() { ' ' } else { c }).collect::<String>();
-    let check = "⚠ to check";
-    format!("| `{}` | {} ({date}) | {} | {} |\n", cell(file), cell(from), licence.map_or(check.to_owned(), cell), by.map_or(check.to_owned(), cell))
+    format!("| `{}` | {} ({date}) | {} | {} |\n", cell(file), cell(from), licence.map_or(CHECK.to_owned(), cell), by.map_or(CHECK.to_owned(), cell))
+}
+
+/// A cell left to check.
+const CHECK: &str = "⚠ to check";
+
+/// `s` as one table cell: no `|` to split it, no line breaks.
+fn cell(s: &str) -> String {
+    s.chars().map(|c| if c == '|' { '/' } else if c.is_control() { ' ' } else { c }).collect()
 }
 
 /// A file in one of a trip's outside folders, with what its licence line
@@ -46,6 +52,27 @@ pub fn licence_lines(text: &str) -> Vec<Entry> {
         .collect()
 }
 
+/// `text` (a `LICENSES.md`) with `file`'s licence and credit set (none
+/// or blank: «⚠ to check» again); every other line kept as it was, the
+/// file's own source cell too. None when the file has no line.
+pub fn with_terms(text: &str, file: &str, licence: Option<&str>, credit: Option<&str>) -> Option<String> {
+    let term = |s: Option<&str>| s.map(str::trim).filter(|s| !s.is_empty()).map_or(CHECK.to_owned(), cell);
+    let mut found = false;
+    let mut out = String::with_capacity(text.len() + 32);
+    for line in text.split_inclusive('\n') {
+        let is_it = licence_lines(line).first().is_some_and(|e| e.file == file);
+        if !is_it || found {
+            out.push_str(line);
+            continue;
+        }
+        found = true;
+        let cells: Vec<&str> = line.trim().trim_start_matches('|').trim_end_matches('|').split('|').map(str::trim).collect();
+        let rest = cells.get(4..).map(|r| r.iter().map(|c| format!(" {c} |")).collect::<String>()).unwrap_or_default();
+        out.push_str(&format!("| {} | {} | {} | {} |{rest}\n", cells[0], cells.get(1).copied().unwrap_or(""), term(licence), term(credit)));
+    }
+    found.then_some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -55,6 +82,17 @@ mod tests {
         assert_eq!(licence_row("bum.flac", "https://x", Some("CC0"), None, "2030-05-01"), "| `bum.flac` | https://x (2030-05-01) | CC0 | ⚠ to check |\n");
         assert!(licence_row("a|b.png", "dropped in: a|b.png", None, None, "d").starts_with("| `a/b.png` | dropped in: a/b.png"));
         assert!(licence_row("a.png", "https://x\r\ny", Some("CC0\t"), None, "d").starts_with("| `a.png` | https://x  y (d) | CC0  |"));
+    }
+
+    #[test]
+    fn a_files_terms_are_filled_in_and_nothing_else_moves() {
+        let text = "# Stinger packs\n\n| file | source | licence | credit |\n|---|---|---|---|\n| `a.mp4` | https://x (2030-05-01) | ⚠ to check | ⚠ to check |\n| `b.mp4` | https://y (2030-05-02) | ⚠ to check | Some One |\n";
+        let set = with_terms(text, "a.mp4", Some("Free with credit"), Some("Some Studio")).unwrap();
+        assert_eq!(set.lines().nth(4), Some("| `a.mp4` | https://x (2030-05-01) | Free with credit | Some Studio |"));
+        assert_eq!(set.replace(set.lines().nth(4).unwrap(), ""), text.replace(text.lines().nth(4).unwrap(), ""), "the other lines as they were");
+        let back = with_terms(&set, "a.mp4", Some("  "), None).unwrap();
+        assert_eq!(back, text, "blank: to check again");
+        assert!(with_terms(text, "c.mp4", None, None).is_none(), "no line for it");
     }
 
     #[test]

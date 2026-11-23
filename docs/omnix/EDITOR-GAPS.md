@@ -1563,6 +1563,19 @@ was filmed (its name's date, else the file's), with a sidecar; the
 originals only read. The rest of ingest (cards, phones, analysis,
 proxies) stays gap 74.
 
+### 129. Stingers: every pack in the bin, templates kept in Dailix, Omnix's cutter off by default — medium (user, 2026-11-23)
+
+After checking stingers (25d), the continuation:
+
+- **The bin shows every stinger pack** in the shared folder, not only
+  the one opened with «→ Cut in Omnix».
+- **Stinger templates kept from Dailix**: added, renamed, removed there
+  (with gap 128's splitting); Omnix's bin needn't hold them.
+- **Omnix's cutter stays, off by default**: behind a setting or a fold,
+  so the panel isn't loaded for those who cut in Dailix. Then any video
+  in the bin can become a stinger template (a phrase someone says, a
+  sound, a flash) — not only a pack.
+
 ### 128. A stinger pack split in Dailix, its pieces saved as stingers — medium (user, 2026-11-23)
 
 The user asked whether to copy Omnix's stinger cutter into Dailix.

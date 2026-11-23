@@ -1563,6 +1563,19 @@ was filmed (its name's date, else the file's), with a sidecar; the
 originals only read. The rest of ingest (cards, phones, analysis,
 proxies) stays gap 74.
 
+### 127. Outside material laid out again; licences filled in there — small (user, 2026-11-23)
+
+While checking stingers the user found the view unclear: five equal
+kind buttons where the chosen one looked switched off, unlabelled
+from/to/name, a big drop box of text, five equal columns, and a licence
+to check that only a hand-edited LICENSES.md could clear. Rebuilt by
+the UI review's rules (Dailix `docs/UI-REVIEW.md`): the kinds down the
+left (where a link fetches into, whose files show), the link and its
+folded span/name over the kind's files, the picked file's player and
+its licence and credit to fill in on the right (`licences::with_terms`,
+`fetch::set_terms`). **Built 2026-11-23, waiting for the user's check**
+(Dailix `b23eab0`).
+
 ### 126. A stinger made, not downloaded — idea (user, 2026-11-23)
 
 Instead of hunting free packs (and their licences): describe a stinger

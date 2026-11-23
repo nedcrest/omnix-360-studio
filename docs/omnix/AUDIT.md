@@ -1,5 +1,92 @@
 # Audits — the lists to work off
 
+## Small audit of 2026-11-23 (stingers and the layers, white noise, speed points, bent volume lines)
+
+Two reviews: Omnix since `e861ec0` (to `cc396a0`), Dailix since
+`bc3c71a` (to `3fa0afb`). `cargo test --workspace` passes in both; clippy
+is clean in every file touched (Omnix's 24 old warnings are all in
+untouched files; Dailix none). Each bug below was checked by a scratch
+test or by tracing the path, not guessed.
+
+Fixed by these commits: nothing listed before. `overlay_video.rs` was
+touched (R4, R5) without the video-item player-vs-export test the
+2026-11-17 list asks for: it is still due.
+
+Bugs — fix now:
+- Splitting a cut copies its stinger (`Edit::split`, model/edit.rs:401:
+  clears `transition`, `edge_in`, not `stinger`): the new mid-cut join
+  shows and sounds the same stinger, so it plays twice; `Place::At`
+  (a cut put inside another) splits the same way. `second.stinger = None`
+  and a test.
+- A stinger whose sound starts before 0 s fails the export
+  (`stinger_sound`, project.rs:1369, `at: span().0`): trim or move the
+  first cut shorter than the stinger's `cut_at` and the mix writes a
+  negative `adelay`, which ffmpeg refuses. Clamp the start and move the
+  clip's `start` with it, or leave out a stinger `fits` rejects.
+- A stinger left on the first cut (moved to the front, or cut 0 deleted)
+  is kept but never drawn or heard (`stingers()` skips 0), and comes back
+  when the cut moves again; `describe` still says «join before: stinger»
+  for it (apply.rs `look_lines`). Clear it when a cut becomes the first,
+  or don't print it.
+- «A speed point here» changes the speed (`ops::here::at`, here.rs:15):
+  it puts a Smooth key at `rate_at(t)`, so a held stretch turns into a
+  ramp after it and a ramp is reshaped. Measured: a 2× held to 8 s, then
+  1×, went from 6.00 s of edit to 6.91 s; a smooth 1→3× ramp 5.63 → 5.85 s.
+  The test covers normal speed only. Give the new key the ease of the
+  stretch it lands in, and split a ramp so it reads the same (or only
+  offer it on held stretches), with a test on both.
+- A point added on a bent volume line bends the sound
+  (`volume_key_at`, project.rs:287, used by K and «A volume point here»):
+  the new point gets `curve: 0` and the one before keeps its bend over a
+  shorter stretch. Measured: −12→0 dB bent 1 over 4 s, a point at 1 s:
+  at 2.5 s −10.17 dB became −5.98 dB. Split the bend so both halves read
+  the same, or keep the old shape by sampling.
+- Ducking straightens bent lines (`duck`/`unduck`, duck.rs:151/167:
+  every key rebuilt with `curve: 0`): a bend far from any speech still
+  goes, −11.25 → −6.00 dB at 2 s in the case above. Carry each key's
+  curve where no duck point lands inside its line.
+- `omnix looks --save-template` refuses a join with only a stinger
+  («a plain cut: nothing to save», apply.rs:48 `join_template`), and
+  with an edge look too saves it without its licence: `licence_beside`
+  is only in the player's handler (transition_templates.rs:41) — a rule
+  in a handler. Move it into `join_template`, test it from the CLI.
+- A stinger a nanosecond long is accepted (`Stinger::check`,
+  stinger.rs:64, only `end > start`) and never shows a frame: at least
+  a frame, or `MIN_CUT`.
+
+Plausible, not run:
+- `Stinger.sound` defaults to true when missing from an op's JSON; for a
+  silent file the mix asks for `[N:a:0]` and ffmpeg fails. Check it on
+  the first silent pack.
+- The player's `Transport` rebuilds `derived_tracks()` each update and
+  matches players to tracks by index: a stinger or a hiss added shifts
+  them, and sounds may restart. Watch for it when testing 25d.
+- The hiss is made on a thread at start and again before an export, both
+  through one `.part` file: two processes at once (a CLI export while
+  the window starts the first time) could rename a half-written file.
+
+Core API gaps — when a feature needs them:
+- No `Stinger::new(file, start, end, sound)`: its defaults (Screen, the
+  cut point in the middle) are written out in stinger_panel.rs and
+  cli.rs.
+- A stinger on a join has no licence field (`Template::of_join` sets
+  none): applied from a template, its licence is found only by reading
+  the folder again.
+- `describe` says «sound X dB» for a stinger with `sound: false`
+  (apply.rs:336).
+
+Refactors — when the file is next touched:
+- The Transitions lane works out stinger spans itself (`stinger_zones`,
+  timeline.rs) instead of `Project::stingers()`, and never shows `fits`
+  errors.
+- «The last licence line for this file» is in `stinger::licence_of` and
+  Dailix `fetch::shelves` (fetch.rs:375): one `licences::line_for` in the
+  sheet core; «⚠ to check» is spelt in stinger.rs and `licence_row`.
+- The CPU and GPU agree on the blends, the layers' order and the white
+  noise (covered by `gpu_overlay_blends_match_the_cpu` and the overlap
+  looks' test); export, mix measure and player share `derived_tracks`.
+  Checked, nothing to do.
+
 ## Small audit of 2026-11-17 (video on the overlay lane, outside material, TMP)
 
 Two review agents: Omnix since `e7859a2`, Dailix since `c75a5a1`.

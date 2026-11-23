@@ -61,6 +61,9 @@ cut point a white line, its name where it fits.
    **Templates** and select **Save**. Its licence line goes with it.
    On any join it is listed under **Saved stingers**, with the same two
    buttons: over the join, or into the edit.
+   Or, without putting it on a join first, type its name beside **Save
+   as a stinger** under «A new one»: the bin player's span is saved as
+   it is.
 
 A titles and pictures lane stays over a stinger; a stinger lies right
 over the picture.

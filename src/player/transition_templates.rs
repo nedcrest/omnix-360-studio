@@ -69,7 +69,7 @@ impl App {
     }
 
     /// The template list read again, its stingers too.
-    fn reread_templates(&mut self) {
+    pub(super) fn reread_templates(&mut self) {
         (self.templates, self.stinger_templates) = (template::names(), template::stingers());
     }
 

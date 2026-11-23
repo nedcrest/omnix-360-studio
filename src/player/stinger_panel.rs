@@ -33,6 +33,11 @@ pub enum StingerMsg {
     Level(f64),
     Done,
     TakeOff,
+    /// A new stinger's name typed; the bin player's span saved under it
+    /// as a stinger template, no join needed (the user, 2026-11-23: Save
+    /// under Templates kept the join, an empty one, not the span).
+    Name(String),
+    SaveNew,
     /// The stinger on the join before cut `usize`: its sound muted
     /// (`true`) or back, there only (the user, 2026-11-23).
     Mute(usize, bool),
@@ -74,6 +79,19 @@ impl App {
                 return Task::batch([open, self.update(Message::BinView(super::bin_view::BinMsg::Show(path, super::bin::Kind::Clip)))]);
             }
             StingerMsg::PutOn | StingerMsg::Insert => self.stinger_from_source(matches!(msg, StingerMsg::Insert)),
+            StingerMsg::Name(s) => self.stinger_name = s,
+            StingerMsg::SaveNew => {
+                let name = self.stinger_name.trim().to_owned();
+                let Some(s) = self.source_stinger().filter(|_| !name.is_empty()) else { return Task::none() };
+                match crate::stinger::save(&name, s) {
+                    Ok(_) => {
+                        self.save_status = Some(format!("Stinger «{name}» saved: under Saved stingers on any join"));
+                        self.stinger_name.clear();
+                        self.reread_templates();
+                    }
+                    Err(e) => self.error = Some(format!("{e:#}")),
+                }
+            }
             StingerMsg::Mute(i, muted) => {
                 self.sound_menu = None;
                 let Some(c) = self.edit.cuts.get(i) else { return Task::none() };
@@ -101,13 +119,20 @@ impl App {
     /// playhead: `bin_player::over_span`) as a stinger, screen, its cut
     /// point in its middle: on the join picked, or put in at it.
     fn stinger_from_source(&mut self, insert: bool) {
-        let Some(s) = &self.bin.source else { return };
-        let Some(p) = s.clip.as_ref().map(|c| &c.playback) else { return };
+        if let Some(s) = self.source_stinger() {
+            self.put_stinger(s, insert);
+        }
+    }
+
+    /// The bin player's clip and span as a stinger, screen, its cut point
+    /// in its middle.
+    fn source_stinger(&self) -> Option<Stinger> {
+        let s = self.bin.source.as_ref()?;
+        let p = &s.clip.as_ref()?.playback;
         let picked = s.picked.and_then(|i| s.marks.get(i)).map(|m| (m.start, m.end));
         let (start, end) = super::bin_player::over_span(picked, s.mark_in, p.position(), p.media.duration);
         let sound = p.media.own_audio;
-        let stinger = Stinger { file: s.path.clone(), start, end, cut_at: first_cut_point(end - start), blend: Blend::Screen, level: 0.0, sound, muted: false };
-        self.put_stinger(stinger, insert);
+        Some(Stinger { file: s.path.clone(), start, end, cut_at: first_cut_point(end - start), blend: Blend::Screen, level: 0.0, sound, muted: false })
     }
 
     /// `stinger` on the join picked, or put in between its cuts.
@@ -156,7 +181,10 @@ impl App {
         };
         let ways = put_buttons(source.is_some().then(|| to(StingerMsg::PutOn)), source.is_some().then(|| to(StingerMsg::Insert)));
         let choose = tip(button(text("Choose a video…").size(13)).style(button::secondary).on_press(to(StingerMsg::Choose)), text("A stinger pack, from the stingers' folder"), tooltip::Position::Top);
-        body.push(column![text("A new one").size(15), quiet(from), ways, choose].spacing(8)).into()
+        let name = iced::widget::text_input("Its name", &self.stinger_name).size(13).on_input(|s| Message::Stinger(StingerMsg::Name(s))).on_submit(to(StingerMsg::SaveNew)).width(Length::Fill);
+        let ready = source.is_some() && !self.stinger_name.trim().is_empty();
+        let save = tip(button(text("Save as a stinger").size(13)).style(button::secondary).on_press_maybe(ready.then(|| to(StingerMsg::SaveNew))), text("The span as a stinger template, no join needed: then under Saved stingers on any join, in any edit"), tooltip::Position::Top);
+        body.push(column![text("A new one").size(15), quiet(from), ways, row![name, save].spacing(6), choose].spacing(8)).into()
     }
 
     /// The saved stingers, each with its length, on the join or in here.

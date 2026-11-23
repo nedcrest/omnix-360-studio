@@ -923,6 +923,8 @@ struct App {
     /// Those of them that are a stinger, with it (the Stingers tab).
     stinger_templates: Vec<(String, crate::stinger::Stinger)>,
     template_name: String,
+    /// A new stinger's name as typed, to save it as a template.
+    stinger_name: String,
     /// The looks chosen last, for the overlap and an edge: what a zone
     /// drawn on the lane gets.
     last_overlap: crate::transition::Look,
@@ -1147,6 +1149,7 @@ impl App {
             templates: crate::template::names(),
             stinger_templates: crate::template::stingers(),
             template_name: String::new(),
+            stinger_name: String::new(),
             last_overlap: crate::transition::Look::WhipPan,
             effects_folded: saved.effects_folded.clone(),
             effects_wide: saved.effects_wide,

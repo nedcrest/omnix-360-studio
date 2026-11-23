@@ -1597,19 +1597,6 @@ the first half — the pack split into its transitions:
 4. In Omnix they wait in Templates, a click puts one on a join; the
    fine tuning (cut point, blend, level) stays there, over the picture.
 
-### 127. Outside material laid out again; licences filled in there — small (user, 2026-11-23)
-
-While checking stingers the user found the view unclear: five equal
-kind buttons where the chosen one looked switched off, unlabelled
-from/to/name, a big drop box of text, five equal columns, and a licence
-to check that only a hand-edited LICENSES.md could clear. Rebuilt by
-the UI review's rules (Dailix `docs/UI-REVIEW.md`): the kinds down the
-left (where a link fetches into, whose files show), the link and its
-folded span/name over the kind's files, the picked file's player and
-its licence and credit to fill in on the right (`licences::with_terms`,
-`fetch::set_terms`). **Built 2026-11-23, waiting for the user's check**
-(Dailix `b23eab0`).
-
 ### 126. A stinger made, not downloaded — idea (user, 2026-11-23)
 
 Instead of hunting free packs (and their licences): describe a stinger
@@ -1642,25 +1629,6 @@ transition look (gap 25) moving each mask's layer on its own path, the
 gaps behind them filled by the outgoing clip; CPU and GPU alike with a
 parity test. The pieces and their sides chosen automatically (largest
 first, each from its nearest edge) and changeable by hand.
-
-### 124. Outside material: look first, then pick the quality — medium (user, 2026-11-23)
-
-While checking stingers (25d) the user asked what resolution a fetched
-video comes in. Today it is fixed: video and stinger packs at most
-1080p (`fetch.rs`, `bv*[height<=1080]+ba`), sound as FLAC, pictures as
-they come. A 1080p stinger in a 4K film is stretched twice over.
-
-Wanted, for video, stinger packs and pictures by link alike: Fetch
-first asks the source what it has (yt-dlp's format list: resolution,
-frame rate, size), shows the choices, and downloads the one picked.
-The default stays sensible (the best up to the trip's own footage
-resolution, say), so one click still works. Kept out: sound (FLAC
-already the best there is to take). **Built 2026-11-23, waiting for
-the user's check** (Dailix `b53d6d9`): a video or stinger pack link is
-looked up once typed (`fetch::heights`, yt-dlp `-J`), «Quality» lists
-its heights with the largest picked; unpicked, the best there is
-(video no longer kept to 1080p). Pictures by link have one size, so no
-list. `dailix fetch --qualities / --height`.
 
 ### 123. Promoting Omnix and Dailix once AI editing works — later (user, 2026-11-17)
 

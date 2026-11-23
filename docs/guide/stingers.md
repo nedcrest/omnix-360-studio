@@ -12,16 +12,17 @@ any edit.
 ## Bring in a pack (Dailix)
 
 1. On the trip's page, select **Outside material**.
-2. Paste the pack's link, choose **Stinger pack**, and select
-   **Fetch**. Or choose **Stinger pack** and drop the video on
-   **Or drop files here**.
+2. Choose **Stinger pack** on the left, paste the pack's link, and
+   select **Fetch**. Or, with **Stinger pack** chosen, drop the video
+   on the view.
 
 A pack goes into the stingers' folder that every trip shares, with a
-line in its `LICENSES.md`, and shows in the **Stinger pack** column.
+line in its `LICENSES.md`, and shows under **Stinger pack** in every
+trip. Fill in its licence and credit under its player.
 
-![Outside material with a fifth column, Stinger pack, holding test-flash.mp4.](img/dailix-stinger-packs.png)
+![Stinger pack chosen on the left; a pack open at the right, its licence «Free with credit» and credit «Some Studio» filled in, «→ Cut in Omnix» over it.](img/dailix-stinger-packs.png)
 
-3. Select the pack in its column, then **→ Cut in Omnix**.
+3. Select the pack, then **→ Cut in Omnix**.
 
 Omnix opens with the pack in the bin's player and the Transitions panel
 on its **Stingers** tab, with the trip's edit to try it on.

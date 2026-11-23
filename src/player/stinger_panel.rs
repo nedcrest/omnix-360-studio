@@ -96,7 +96,7 @@ impl App {
         let picked = s.picked.and_then(|i| s.marks.get(i)).map(|m| (m.start, m.end));
         let (start, end) = super::bin_player::over_span(picked, s.mark_in, p.position(), p.media.duration);
         let sound = p.media.own_audio;
-        let stinger = Stinger { file: s.path.clone(), start, end, cut_at: first_cut_point(end - start), blend: Blend::Screen, level: 0.0, sound };
+        let stinger = Stinger { file: s.path.clone(), start, end, cut_at: first_cut_point(end - start), blend: Blend::Screen, level: 0.0, sound, muted: false };
         self.put_stinger(stinger, insert);
     }
 
@@ -203,7 +203,7 @@ mod tests {
         use super::super::{Message, tests::app};
         use super::StingerMsg;
         let mut app = app();
-        let flash = crate::stinger::Stinger { file: "nowhere/pack.mp4".into(), start: 1.0, end: 1.8, cut_at: 0.4, blend: crate::layers::Blend::Screen, level: 0.0, sound: true };
+        let flash = crate::stinger::Stinger { file: "nowhere/pack.mp4".into(), start: 1.0, end: 1.8, cut_at: 0.4, blend: crate::layers::Blend::Screen, level: 0.0, sound: true, muted: false };
         app.stinger_templates = vec![("flash".into(), flash.clone())];
         app.join = Some(app.edit.cuts[1].id);
         let before = app.edit.duration();

@@ -1369,7 +1369,7 @@ impl Project {
     fn stinger_sound(&self) -> Vec<Music> {
         self.stingers()
             .into_iter()
-            .filter(|p| p.stinger.sound)
+            .filter(|p| p.stinger.sound && !p.stinger.muted)
             .map(|p| {
                 let s = &p.stinger;
                 let clip = MusicClip { input: s.file.clone(), at: p.span().0, start: s.start, end: s.end, gain: s.level, ..Default::default() };

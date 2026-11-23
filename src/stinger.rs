@@ -32,6 +32,10 @@ pub struct Stinger {
     /// it); one without has none on the edit.
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub sound: bool,
+    /// Its sound kept quiet on this join (the user, 2026-11-23: a
+    /// transition's whoosh unwanted on one join, not on all).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub muted: bool,
 }
 
 fn yes() -> bool {
@@ -164,7 +168,7 @@ mod tests {
     use super::*;
 
     fn leak() -> Stinger {
-        Stinger { file: "leaks.mp4".into(), start: 10.0, end: 12.0, cut_at: 0.8, blend: Blend::Screen, level: -6.0, sound: true }
+        Stinger { file: "leaks.mp4".into(), start: 10.0, end: 12.0, cut_at: 0.8, blend: Blend::Screen, level: -6.0, sound: true, muted: false }
     }
 
     #[test]

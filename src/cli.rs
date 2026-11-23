@@ -773,7 +773,7 @@ pub(crate) fn run() -> Result<()> {
         Cmd::Commands => print!("{}", commands_page()),
         Cmd::Stinger(StingerCmd::Save { name, file, from, to, cut_at, blend, level }) => {
             let file = std::path::absolute(&file)?;
-            let licence = crate::stinger::save(&name, crate::stinger::Stinger { file, start: from, end: to, cut_at, blend, level, sound: true })?;
+            let licence = crate::stinger::save(&name, crate::stinger::Stinger { file, start: from, end: to, cut_at, blend, level, sound: true, muted: false })?;
             eprintln!("saved «{name}»; licence: {}", licence.as_deref().unwrap_or("not noted beside the file"));
         }
         Cmd::Looks { save_template: Some(name), project: Some(project), cut: Some(cut), .. } => crate::apply::save_template(&project, cut, &name)?,

@@ -333,7 +333,8 @@ fn look_lines(c: &crate::project::Cut) -> Vec<String> {
     }
     if let Some(s) = &c.stinger {
         let name = s.file.file_name().unwrap_or_default().to_string_lossy();
-        lines.push(format!("join before: stinger {name} {:.2}-{:.2} s (cut point {:.2} s), {}, sound {:+.1} dB", s.start, s.end, s.cut_at, s.blend.name(), s.level));
+        let sound = if s.muted { "sound muted".to_owned() } else { format!("sound {:+.1} dB", s.level) };
+        lines.push(format!("join before: stinger {name} {:.2}-{:.2} s (cut point {:.2} s), {}, {sound}", s.start, s.end, s.cut_at, s.blend.name()));
     }
     for (side, edge) in [("in", &c.edge_in), ("out", &c.edge_out)] {
         if let Some(e) = edge {

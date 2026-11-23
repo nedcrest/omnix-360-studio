@@ -3504,7 +3504,7 @@ mod tests {
     fn a_stinger_shows_over_its_join_and_a_press_on_it_picks_the_join() {
         let (mut t, b) = timeline();
         // On the join at 7 s (before the third cut), 0.8 s of its 2 s before it.
-        t.blocks[2].cut.stinger = Some(crate::stinger::Stinger { file: "/p/leaks.mp4".into(), start: 10.0, end: 12.0, cut_at: 0.8, blend: Default::default(), level: 0.0, sound: true });
+        t.blocks[2].cut.stinger = Some(crate::stinger::Stinger { file: "/p/leaks.mp4".into(), start: 10.0, end: 12.0, cut_at: 0.8, blend: Default::default(), level: 0.0, sound: true, muted: false });
         let zones = t.stinger_zones(b);
         assert_eq!(zones.len(), 1);
         let (join, l, r, at, name) = &zones[0];

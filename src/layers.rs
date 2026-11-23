@@ -197,7 +197,7 @@ mod tests {
     fn a_stinger_lies_lowest_over_its_join_at_its_own_time() {
         use crate::stinger::{Placed, Stinger};
         let title = Lane { items: vec![item(1, "title.png", 0.0, 0.0, 60.0)], ..Default::default() };
-        let leak = Stinger { file: "leaks.mp4".into(), start: 10.0, end: 12.0, cut_at: 0.8, blend: Blend::Screen, level: 0.0, sound: true };
+        let leak = Stinger { file: "leaks.mp4".into(), start: 10.0, end: 12.0, cut_at: 0.8, blend: Blend::Screen, level: 0.0, sound: true, muted: false };
         let over = Over { lanes: vec![&title], stingers: vec![Placed { cut: 5, join: 30.0, stinger: leak, fits: Ok(()) }] };
         assert_eq!(layers_at(&over, 29.0).len(), 1, "it starts 0.8 s before the join");
         let both = layers_at(&over, 30.0);

@@ -294,7 +294,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         // Its 0.5-2.0 s, cut point 0.5 s in, on a join at 10 s: 9.5-11 s;
         // red till its own 1 s (edit 10.0), blue after.
-        let leak = Stinger { file: red_then_blue(&dir), start: 0.5, end: 2.0, cut_at: 0.5, blend: Blend::Screen, level: 0.0, sound: true };
+        let leak = Stinger { file: red_then_blue(&dir), start: 0.5, end: 2.0, cut_at: 0.5, blend: Blend::Screen, level: 0.0, sound: true, muted: false };
         let over = crate::layers::Over { lanes: vec![], stingers: vec![Placed { cut: 2, join: 10.0, stinger: leak, fits: Ok(()) }] };
         let overlays = crate::overlay::Overlays::at_rate(over, (64, 36), 10.0, Default::default(), 30.0).unwrap();
         let centre = |t: f64| {

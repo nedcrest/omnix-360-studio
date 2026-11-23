@@ -33,6 +33,9 @@ pub enum StingerMsg {
     Level(f64),
     Done,
     TakeOff,
+    /// The stinger on the join before cut `usize`: its sound muted
+    /// (`true`) or back, there only (the user, 2026-11-23).
+    Mute(usize, bool),
     /// Saved stinger `usize` (`App::stinger_templates`) on the join
     /// picked (`false`) or put in at it (`true`).
     Saved(usize, bool),
@@ -71,6 +74,13 @@ impl App {
                 return Task::batch([open, self.update(Message::BinView(super::bin_view::BinMsg::Show(path, super::bin::Kind::Clip)))]);
             }
             StingerMsg::PutOn | StingerMsg::Insert => self.stinger_from_source(matches!(msg, StingerMsg::Insert)),
+            StingerMsg::Mute(i, muted) => {
+                self.sound_menu = None;
+                let Some(c) = self.edit.cuts.get(i) else { return Task::none() };
+                if let Some(s) = c.stinger.clone() {
+                    self.op(Op::Cut(CutOp::Stinger { cut: c.id, stinger: Some(Stinger { muted, ..s }) }));
+                }
+            }
             StingerMsg::Saved(k, insert) => {
                 if let Some((_, s)) = self.stinger_templates.get(k) {
                     self.put_stinger(s.clone(), insert);
@@ -171,8 +181,14 @@ impl App {
             at_playhead,
             text("Blend").size(13),
             blends,
-            text(if s.sound { format!("Its sound: {:+.1} dB", s.level) } else { "It has no sound".to_owned() }).size(13),
+            text(match (s.sound, s.muted) {
+                (false, _) => "It has no sound".to_owned(),
+                (true, true) => "Its sound: muted on this join".to_owned(),
+                (true, false) => format!("Its sound: {:+.1} dB", s.level),
+            })
+            .size(13),
             slider(crate::stinger::LEVEL.0..=crate::stinger::LEVEL.1, s.level, |v| Message::Stinger(StingerMsg::Level(v))).step(0.5).on_release(to(StingerMsg::Done)),
+            button(text(if s.muted { "Unmute this transition's sound" } else { "Mute this transition's sound" }).size(12)).style(button::text).on_press_maybe(self.join_index().filter(|_| s.sound).map(|i| to(StingerMsg::Mute(i, !s.muted)))),
             button(text("Take it off").size(13)).style(button::secondary).width(Length::Shrink).on_press(to(StingerMsg::TakeOff)),
         ]
         .spacing(6)
@@ -214,6 +230,21 @@ mod tests {
         assert_eq!(app.edit.cuts.len(), 3, "in between, a cut of its own");
         assert!((app.edit.duration() - before - 0.8).abs() < 1e-9, "the edit grows by it");
         let _ = app.update(Message::Stinger(StingerMsg::Saved(7, false)));
+    }
+
+    /// The user (2026-11-23): a right-click on a stinger mutes its sound
+    /// on that join; the menu closes; Ctrl+Z brings it back.
+    #[test]
+    fn a_stingers_sound_is_muted_on_its_join() {
+        use super::super::{Message, tests::app};
+        use super::StingerMsg;
+        let mut app = app();
+        let flash = crate::stinger::Stinger { file: "nowhere/pack.mp4".into(), start: 1.0, end: 1.8, cut_at: 0.4, blend: crate::layers::Blend::Screen, level: 0.0, sound: true, muted: false };
+        app.edit.cuts[1].stinger = Some(flash);
+        app.sound_menu = Some((super::super::sound_ui::Menu::Stinger(1), iced::Point::ORIGIN));
+        let _ = app.update(Message::Stinger(StingerMsg::Mute(1, true)));
+        assert!(app.edit.cuts[1].stinger.as_ref().is_some_and(|s| s.muted) && app.sound_menu.is_none());
+        assert!(app.edit.undo() && !app.edit.cuts[1].stinger.as_ref().unwrap().muted);
     }
 
     #[test]

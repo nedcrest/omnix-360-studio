@@ -2923,6 +2923,9 @@ impl Timeline {
         } else if let Some(lane) = self.rows.sound_at_y(p.y) {
             let which = self.sounds[lane].which;
             self.music_at(lane, p.x, bounds).map_or(Menu::Track(which), |i| Menu::Own(Own::Clip(which, i)))
+        } else if let Some(z) = self.rows.on_transitions(p.y).then(|| self.stinger_zones(bounds)).and_then(|zs| zs.into_iter().find(|z| p.x >= z.1 && p.x <= z.2)) {
+            // A stinger on the transitions lane: its sound muted or not.
+            Menu::Stinger(z.0)
         } else if p.y < self.rows.effects_top {
             // A cut's picture: its menu (its pieces, Info, its speed).
             let i = self.block_at(p.x, bounds)?;

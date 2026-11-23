@@ -50,7 +50,9 @@ cut point a white line, its name where it fits.
    - **Blend**: **screen** for packs shot on black (light leaks,
      flashes), **black clear** to let dark parts through, **normal** for
      a file with its own transparency.
-   - **Its sound**: its level; a pack with no sound says so.
+   - **Its sound**: its level; a pack with no sound says so. **Mute
+     this transition's sound** quiets it on this join only (also by a
+     right-click on it in the Transitions lane).
    - **Take it off** removes it.
 
 ![The Stingers tab: ✦ test-flash, 2.00 s, its cut point at 1.00 s, the blends.](img/omnix-stinger-tab.png)

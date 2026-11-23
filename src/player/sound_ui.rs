@@ -46,6 +46,8 @@ pub enum Menu {
     /// joined back («This was one clip»), Info, what can go there (gap
     /// 31d), its speed.
     Cut(usize, f64),
+    /// The stinger on the join before cut `usize`: its sound muted there.
+    Stinger(usize),
     /// An automation lane's head: its scale, fitted or whole (gap 108).
     Scale(super::automation_ui::Param),
     /// A text or picture lane's head: its name and its sync lock.
@@ -400,6 +402,7 @@ impl App {
                 items.push(tip(lock, text("Trimming, deleting or adding a cut keeps the text and pictures over each picture with it: shortened where it goes"), tooltip::Position::Right));
             }
             Menu::Cut(i, t) => self.cut_menu(i, t, &mut items, &mut rows),
+            Menu::Stinger(i) => items.extend(self.stinger_menu(i)),
             Menu::Scale(param) => {
                 let whole = self.absolute_lanes.contains(&param);
                 let tick = |on: bool, label: &str| format!("{}{label}", if on { "✓ " } else { "" });
@@ -429,6 +432,14 @@ impl App {
 impl App {
     /// Cut `i`'s picture menu: its pieces joined back, Info, lifting it
     /// onto the overlay lane, its speed (gap 31) and its pitch at speed.
+    /// A stinger's menu on the transitions lane: its sound muted on its
+    /// join, or back; nothing for one without sound.
+    fn stinger_menu<'a>(&'a self, i: usize) -> Option<Element<'a, Message>> {
+        let s = self.edit.cuts.get(i)?.stinger.as_ref().filter(|s| s.sound)?;
+        let label = if s.muted { "Unmute this transition's sound" } else { "Mute this transition's sound" };
+        Some(button(text(label).size(13)).style(button::text).width(Length::Fill).padding([5, 10]).on_press(Message::Stinger(super::stinger_panel::StingerMsg::Mute(i, !s.muted))).into())
+    }
+
     fn cut_menu<'a>(&'a self, i: usize, t: f64, items: &mut Vec<Element<'a, Message>>, rows: &mut (usize, usize, usize)) {
         let Some(c) = self.edit.cuts.get(i) else { return };
         let item = |label: String, msg: Message| -> Element<'a, Message> { button(text(label).size(13)).style(button::text).width(Length::Fill).padding([5, 10]).on_press(msg).into() };

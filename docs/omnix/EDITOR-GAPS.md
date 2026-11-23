@@ -1621,7 +1621,8 @@ first asks the source what it has (yt-dlp's format list: resolution,
 frame rate, size), shows the choices, and downloads the one picked.
 The default stays sensible (the best up to the trip's own footage
 resolution, say), so one click still works. Kept out: sound (FLAC
-already the best there is to take).
+already the best there is to take). Meanwhile (2026-11-23) stinger
+packs are taken up to 2160p (Dailix `fetch.rs`).
 
 ### 123. Promoting Omnix and Dailix once AI editing works — later (user, 2026-11-17)
 

@@ -33,7 +33,8 @@ names the new file.
 ![The top bar while it fetches: «fetching 0%».](img/dailix-fetching.png)
 
 Sounds come in as FLAC and videos as MP4 at most 1080p (or as the
-source keeps them). A stretch is cut at its exact frames. Pictures
+source keeps them); stinger packs at most 4K, as sharp as the film
+they lie over. A stretch is cut at its exact frames. Pictures
 become PNG.
 
 ## By dropping files

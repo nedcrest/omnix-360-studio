@@ -1563,6 +1563,39 @@ was filmed (its name's date, else the file's), with a sidecar; the
 originals only read. The rest of ingest (cards, phones, analysis,
 proxies) stays gap 74.
 
+### 126. A stinger made, not downloaded — idea (user, 2026-11-23)
+
+Instead of hunting free packs (and their licences): describe a stinger
+— its length, warmth, colour, background, sound — and get one. Two
+ways, the first much nearer:
+
+- **Procedural** (no model): a light leak is a few soft blobs of
+  colour drifting over noise, a film burn a growing hot edge, a glitch
+  shifted bands. Omnix already draws such things in shaders (the light
+  leak look, the snow of white noise, gap 25d), CPU and GPU alike. A
+  generator with knobs (length, warmth/hue, how much of the frame,
+  speed, a seed) renders a stinger with an alpha channel plus a whoosh
+  or a hiss made the same way; saved into the shared stingers folder
+  as our own, licence «made in Omnix». Seeds give endless variants.
+- **Generative** (a video/audio model from a text description): heavy
+  (a GPU, gigabytes of weights), and the weights' licences to check
+  (no AGPL, no non-commercial). Later, if the procedural one falls
+  short; or through an agent (gap 121) calling an outside model.
+
+### 125. A puzzle transition: the next clip comes in piece by piece — idea (user, 2026-11-23)
+
+The next clip cut into what's in it — the people, a vehicle, the
+background — and each piece slides in from its own side (the
+background from the top, the vehicle from the right, the people from
+the left), as if someone were putting a puzzle together, then it plays
+on whole. Needs masks of the objects at the join's frames: a
+segmentation model as in gap 67 (bokeh), named pieces as in gap 37/53
+(tracking); only the few frames of the join, so cheap to run. Then a
+transition look (gap 25) moving each mask's layer on its own path, the
+gaps behind them filled by the outgoing clip; CPU and GPU alike with a
+parity test. The pieces and their sides chosen automatically (largest
+first, each from its nearest edge) and changeable by hand.
+
 ### 124. Outside material: look first, then pick the quality — medium (user, 2026-11-23)
 
 While checking stingers (25d) the user asked what resolution a fetched

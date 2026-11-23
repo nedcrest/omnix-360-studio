@@ -1563,6 +1563,20 @@ was filmed (its name's date, else the file's), with a sidecar; the
 originals only read. The rest of ingest (cards, phones, analysis,
 proxies) stays gap 74.
 
+### 124. Outside material: look first, then pick the quality — medium (user, 2026-11-23)
+
+While checking stingers (25d) the user asked what resolution a fetched
+video comes in. Today it is fixed: video and stinger packs at most
+1080p (`fetch.rs`, `bv*[height<=1080]+ba`), sound as FLAC, pictures as
+they come. A 1080p stinger in a 4K film is stretched twice over.
+
+Wanted, for video, stinger packs and pictures by link alike: Fetch
+first asks the source what it has (yt-dlp's format list: resolution,
+frame rate, size), shows the choices, and downloads the one picked.
+The default stays sensible (the best up to the trip's own footage
+resolution, say), so one click still works. Kept out: sound (FLAC
+already the best there is to take).
+
 ### 123. Promoting Omnix and Dailix once AI editing works — later (user, 2026-11-17)
 
 Not now: when the editor is whole (the 95 % rule) and an AI can edit

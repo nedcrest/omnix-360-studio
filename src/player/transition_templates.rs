@@ -43,7 +43,7 @@ impl App {
                     Ok(()) => {
                         self.save_status = Some(format!("Template «{}» saved", self.template_name.trim()));
                         self.template_name.clear();
-                        self.templates = template::names();
+                        self.reread_templates();
                     }
                     Err(e) => self.error = Some(format!("{e:#}")),
                 }
@@ -61,11 +61,16 @@ impl App {
                 if let Err(e) = template::remove(&name) {
                     self.error = Some(format!("{e:#}"));
                 }
-                self.templates = template::names();
+                self.reread_templates();
             }
             TemplateMsg::Removed(_, false) => {}
         }
         Task::none()
+    }
+
+    /// The template list read again, its stingers too.
+    fn reread_templates(&mut self) {
+        (self.templates, self.stinger_templates) = (template::names(), template::stingers());
     }
 
     /// The saved templates to put on the join, and its own to save.

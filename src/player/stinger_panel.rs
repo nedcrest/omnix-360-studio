@@ -33,6 +33,9 @@ pub enum StingerMsg {
     Level(f64),
     Done,
     TakeOff,
+    /// Saved stinger `usize` (`App::stinger_templates`) on the join
+    /// picked (`false`) or put in at it (`true`).
+    Saved(usize, bool),
 }
 
 /// Where a stinger from the bin's player starts its cut point: its middle,
@@ -68,6 +71,11 @@ impl App {
                 return Task::batch([open, self.update(Message::BinView(super::bin_view::BinMsg::Show(path, super::bin::Kind::Clip)))]);
             }
             StingerMsg::PutOn | StingerMsg::Insert => self.stinger_from_source(matches!(msg, StingerMsg::Insert)),
+            StingerMsg::Saved(k, insert) => {
+                if let Some((_, s)) = self.stinger_templates.get(k) {
+                    self.put_stinger(s.clone(), insert);
+                }
+            }
             StingerMsg::TakeOff => {
                 if let Some(cut) = self.join {
                     self.op(Op::Cut(CutOp::Stinger { cut, stinger: None }));
@@ -89,6 +97,11 @@ impl App {
         let (start, end) = super::bin_player::over_span(picked, s.mark_in, p.position(), p.media.duration);
         let sound = p.media.own_audio;
         let stinger = Stinger { file: s.path.clone(), start, end, cut_at: first_cut_point(end - start), blend: Blend::Screen, level: 0.0, sound };
+        self.put_stinger(stinger, insert);
+    }
+
+    /// `stinger` on the join picked, or put in between its cuts.
+    fn put_stinger(&mut self, stinger: Stinger, insert: bool) {
         let Some(i) = self.join_index() else { return };
         let op = if insert { CutOp::InsertStinger { at: crate::project::offsets(&self.edit.cuts)[i], stinger } } else { CutOp::Stinger { cut: self.edit.cuts[i].id, stinger: Some(stinger) } };
         self.op(Op::Cut(op));
@@ -121,17 +134,26 @@ impl App {
         let mut body = column![].spacing(12);
         match &self.edit.cuts[i].stinger {
             Some(s) => body = body.push(self.stinger_settings(s)),
-            None => body = body.push(super::transitions_panel::note("None on this join: one from a video below, or a saved one from Templates.")),
+            None => body = body.push(super::transitions_panel::note("None on this join: a saved one below, or a new one cut from a video.")),
+        }
+        if !self.stinger_templates.is_empty() {
+            body = body.push(self.saved_stingers());
         }
         let source = self.bin.source.as_ref().filter(|s| s.clip.is_some()).map(|s| s.path.file_name().unwrap_or_default().to_string_lossy().into_owned());
         let from = match &source {
             Some(name) => format!("From the bin's player: {name} (its picked segment, or I to its playhead)"),
             None => "Open a video in the bin's player and mark its stinger with I and O".to_owned(),
         };
-        let on = button(text("Put on this join").size(13)).style(button::primary).on_press_maybe(source.is_some().then(|| to(StingerMsg::PutOn)));
-        let insert = tip(button(text("Put in here").size(13)).style(button::secondary).on_press_maybe(source.is_some().then(|| to(StingerMsg::Insert))), text("Between the two cuts: the edit grows by it"), tooltip::Position::Top);
+        let ways = put_buttons(source.is_some().then(|| to(StingerMsg::PutOn)), source.is_some().then(|| to(StingerMsg::Insert)));
         let choose = tip(button(text("Choose a video…").size(13)).style(button::secondary).on_press(to(StingerMsg::Choose)), text("A stinger pack, from the stingers' folder"), tooltip::Position::Top);
-        body.push(column![text("A new one").size(15), quiet(from), row![on, insert].spacing(8), choose].spacing(8)).into()
+        body.push(column![text("A new one").size(15), quiet(from), ways, choose].spacing(8)).into()
+    }
+
+    /// The saved stingers, each with its length, on the join or in here.
+    fn saved_stingers(&self) -> Element<'_, Message> {
+        let to = |m: StingerMsg| Message::Stinger(m);
+        let rows = self.stinger_templates.iter().enumerate().map(|(k, (name, s))| column![text(format!("✦ {name}  ·  {:.1} s", s.len())).size(13), put_buttons(Some(to(StingerMsg::Saved(k, false))), Some(to(StingerMsg::Saved(k, true))))].spacing(4).into());
+        column![text("Saved stingers").size(15)].extend(rows).spacing(10).into()
     }
 
     /// The join's stinger: its file and span, its cut point, its blend,
@@ -158,6 +180,15 @@ impl App {
     }
 }
 
+/// The two ways a stinger goes in, said in full (the user, 2026-11-23:
+/// «Put on this join» / «Put in here» didn't say what each did): over
+/// the join as its transition, or into the edit between the two cuts.
+/// The same pair for a new one and a saved one.
+fn put_buttons<'a>(over: Option<Message>, insert: Option<Message>) -> Element<'a, Message> {
+    let way = |label: &'static str, msg: Option<Message>| button(text(label).size(13)).width(Length::Fill).style(button::secondary).on_press_maybe(msg);
+    column![way("As the join's transition — the edit keeps its length", over), way("Insert into the edit — it grows by the stinger", insert)].spacing(4).into()
+}
+
 /// A quiet line, as the panel's notes.
 fn quiet(s: String) -> iced::widget::Text<'static> {
     text(s).size(13).style(text::secondary)
@@ -165,6 +196,26 @@ fn quiet(s: String) -> iced::widget::Text<'static> {
 
 #[cfg(test)]
 mod tests {
+    /// The user (2026-11-23): a saved stinger could only go on a join by
+    /// a click on its template, and not in between at all.
+    #[test]
+    fn a_saved_stinger_goes_on_the_join_or_in_between() {
+        use super::super::{Message, tests::app};
+        use super::StingerMsg;
+        let mut app = app();
+        let flash = crate::stinger::Stinger { file: "nowhere/pack.mp4".into(), start: 1.0, end: 1.8, cut_at: 0.4, blend: crate::layers::Blend::Screen, level: 0.0, sound: true };
+        app.stinger_templates = vec![("flash".into(), flash.clone())];
+        app.join = Some(app.edit.cuts[1].id);
+        let before = app.edit.duration();
+        let _ = app.update(Message::Stinger(StingerMsg::Saved(0, false)));
+        assert_eq!((app.edit.cuts[1].stinger.as_ref(), app.edit.duration()), (Some(&flash), before), "over the join");
+        assert!(app.edit.undo());
+        let _ = app.update(Message::Stinger(StingerMsg::Saved(0, true)));
+        assert_eq!(app.edit.cuts.len(), 3, "in between, a cut of its own");
+        assert!((app.edit.duration() - before - 0.8).abs() < 1e-9, "the edit grows by it");
+        let _ = app.update(Message::Stinger(StingerMsg::Saved(7, false)));
+    }
+
     #[test]
     fn a_new_stingers_cut_point_is_its_middle() {
         assert_eq!(super::first_cut_point(2.0), 1.0);

@@ -75,6 +75,12 @@ pub fn names() -> Vec<String> {
     library().map_or_else(Vec::new, |d| names_in(&d))
 }
 
+/// The templates that are a stinger, by name, with it (gap 25d: the
+/// Stingers tab puts one on a join or in between).
+pub fn stingers() -> Vec<(String, crate::stinger::Stinger)> {
+    names().into_iter().filter_map(|n| load(&n).ok()?.stinger.map(|s| (n, s))).collect()
+}
+
 pub fn load(name: &str) -> Result<Template> {
     load_in(&library().context("no configuration folder")?, name)
 }

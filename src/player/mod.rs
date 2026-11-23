@@ -920,6 +920,8 @@ struct App {
     /// The transition templates' names (`template::names`), and the name
     /// being typed to save the join under.
     templates: Vec<String>,
+    /// Those of them that are a stinger, with it (the Stingers tab).
+    stinger_templates: Vec<(String, crate::stinger::Stinger)>,
     template_name: String,
     /// The looks chosen last, for the overlap and an edge: what a zone
     /// drawn on the lane gets.
@@ -1143,6 +1145,7 @@ impl App {
             transitions_tab: Default::default(),
             edge_side: crate::model::ops::End::Out,
             templates: crate::template::names(),
+            stinger_templates: crate::template::stingers(),
             template_name: String::new(),
             last_overlap: crate::transition::Look::WhipPan,
             effects_folded: saved.effects_folded.clone(),

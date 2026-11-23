@@ -35,8 +35,9 @@ on its **Stingers** tab, with the trip's edit to try it on.
    its end (or pick a segment on its strip).
 2. Pick the join: select it on the **Transitions** lane, or use
    **◀ Previous** and **Next ▶** at the top of the panel.
-3. Select **Put on this join**. To have it between the two clips
-   instead, the edit growing by it, select **Put in here**.
+3. Select **As the join's transition — the edit keeps its length**. To
+   have it between the two clips instead, the edit growing by it,
+   select **Insert into the edit — it grows by the stinger**.
 
 On the join it shows as a striped zone on the Transitions lane, its
 cut point a white line, its name where it fits.
@@ -56,7 +57,8 @@ cut point a white line, its name where it fits.
 
 5. To keep it for other joins and edits, type a name under
    **Templates** and select **Save**. Its licence line goes with it.
-   Select the template's name on any join to put it there.
+   On any join it is listed under **Saved stingers**, with the same two
+   buttons: over the join, or into the edit.
 
 A titles and pictures lane stays over a stinger; a stinger lies right
 over the picture.

@@ -19,7 +19,9 @@ by link need nothing more.
 2. On the left, choose what it is: **Video**, **Music**, **Sound
    effect**, **Picture** or **Stinger pack**. The middle shows that
    kind's files, and a link fetches into it.
-3. Paste the link into the field at the top.
+3. Paste the link into the field at the top. For a video or a stinger
+   pack, **Quality** shows a moment later: the heights it comes in, the
+   largest picked. Pick a smaller one for a smaller file.
 4. To take only a stretch of it, open **▸ Only a part · a name** and
    type **From** and **to**: `0:12`, `1:02:03` or seconds. To name the
    file yourself, type a **Name**; otherwise the source's title is used.
@@ -32,9 +34,8 @@ names the new file.
 
 ![The top bar while it fetches: «fetching 0%».](img/dailix-fetching.png)
 
-Sounds come in as FLAC and videos as MP4 at most 1080p (or as the
-source keeps them); stinger packs at most 4K, as sharp as the film
-they lie over. A stretch is cut at its exact frames. Pictures
+Sounds come in as FLAC, videos and stinger packs as MP4 at the quality
+picked (or as the source keeps them). A stretch is cut at its exact frames. Pictures
 become PNG.
 
 ## By dropping files
@@ -89,6 +90,8 @@ computer.
 
 ```sh
 dailix fetch <trip> <link> --kind sfx --from 0:12 --to 0:19 --name boom
+dailix fetch <trip> <link> --qualities          # the heights it comes in
+dailix fetch <trip> <link> --height 1080
 dailix take <trip> logo.webp song.mp3
 ```
 

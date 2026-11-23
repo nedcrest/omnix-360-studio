@@ -45,6 +45,8 @@ Outside material into a trip by link (Omnix gap 100): video, music or a sound ef
 | `--from <FROM>` | Only from here (`0:12`, `1:02:03`, seconds) |
 | `--to <TO>` | Only to here |
 | `--name <NAME>` | The file's name (default: the source's title) |
+| `--height <HEIGHT>` | A video's picture at most this high (`1080`); default the best there is. `--qualities` lists them |
+| `--qualities` | Only list the heights the link's video comes in, largest first; nothing fetched |
 
 ## `dailix take`
 

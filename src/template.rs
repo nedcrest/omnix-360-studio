@@ -60,6 +60,15 @@ impl Template {
         let stinger = c.stinger.clone().map(|s| crate::stinger::Stinger { muted: false, ..s });
         Template { overlap, edge_out: cuts[i - 1].edge_out.clone(), edge_in: c.edge_in.clone(), stinger, licence: None }
     }
+
+    /// The join before cut `i` to save: as `of_join`, a stinger's licence
+    /// read from beside its file (audit 2026-11-23: only the player's
+    /// handler did, `omnix looks --save-template` saved it without).
+    pub fn to_save(cuts: &[Cut], i: usize) -> Template {
+        let mut t = Template::of_join(cuts, i);
+        t.licence = t.stinger.as_ref().and_then(|s| crate::stinger::licence_beside(&s.file));
+        t
+    }
 }
 
 /// The library's folder.

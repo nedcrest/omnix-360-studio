@@ -50,8 +50,8 @@ fn join_template(p: &Project, cut: crate::project::Id) -> Result<crate::template
     if i == 0 {
         bail!("cut #{cut} is the first: there's no join before it");
     }
-    let t = crate::template::Template::of_join(&p.cuts, i);
-    if t.overlap.is_none() && t.edge_out.is_none() && t.edge_in.is_none() {
+    let t = crate::template::Template::to_save(&p.cuts, i);
+    if t.overlap.is_none() && t.edge_out.is_none() && t.edge_in.is_none() && t.stinger.is_none() {
         bail!("the join before cut #{cut} is a plain cut: nothing to save");
     }
     Ok(t)
@@ -473,6 +473,10 @@ mod tests {
         assert!(super::join_template(&p, 1).is_err() && super::join_template(&p, 2).is_err() && super::join_template(&p, 9).is_err(), "the first, a plain cut, none");
         p.cuts[1].crossfade = 0.5;
         assert_eq!(super::join_template(&p, 2).unwrap().overlap.map(|o| o.seconds), Some(0.5));
+        // A stinger alone is something to save (audit 2026-11-23).
+        p.cuts[1].crossfade = 0.0;
+        p.cuts[1].stinger = Some(crate::stinger::Stinger { file: "leaks.mp4".into(), start: 0.0, end: 1.0, cut_at: 0.5, blend: Default::default(), level: 0.0, sound: true, muted: false });
+        assert!(super::join_template(&p, 2).unwrap().stinger.is_some());
     }
 
     #[test]

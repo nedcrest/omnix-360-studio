@@ -36,9 +36,7 @@ impl App {
             TemplateMsg::Name(name) => self.template_name = name,
             TemplateMsg::Save => {
                 let Some(i) = self.join_index() else { return Task::none() };
-                // A stinger's licence goes with it, read from beside its file.
-                let mut t = Template::of_join(&self.edit.cuts, i);
-                t.licence = t.stinger.as_ref().and_then(|s| crate::stinger::licence_beside(&s.file));
+                let t = Template::to_save(&self.edit.cuts, i);
                 match template::save(&self.template_name, &t) {
                     Ok(()) => {
                         self.save_status = Some(format!("Template «{}» saved", self.template_name.trim()));

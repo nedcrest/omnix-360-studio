@@ -417,6 +417,9 @@ impl Project {
         second.sound_fade_in = 0.0;
         second.sound_before = 0.0;
         second.edge_in = None;
+        // The join it makes is a plain cut: the stinger stays on the join
+        // before the first half (audit 2026-11-23: it played twice).
+        second.stinger = None;
         self.cuts[i].origin = second.origin;
         self.cuts[i].end = t;
         self.cuts[i].sound_fade_out = 0.0;
@@ -847,6 +850,11 @@ mod tests {
         assert_eq!((e.cuts[1].sound_fade_in, e.cuts[1].sound_fade_out), (0.0, 1.0));
         assert_eq!((e.cuts[0].edge_in.is_some(), e.cuts[0].edge_out.is_some(), e.cuts[1].edge_in.is_some(), e.cuts[1].edge_out.is_some()), (true, false, false, true));
         assert_eq!((e.cuts[0].transition, e.cuts[1].transition), (Some(Look::Flash), None), "the join before is the first half's");
+        // A stinger on the join before b (now cut 2): split b, it stays on
+        // b's first half's join, none on the new one.
+        e.cuts[2].stinger = Some(crate::stinger::Stinger { file: "leaks.mp4".into(), start: 0.0, end: 1.0, cut_at: 0.5, blend: Default::default(), level: 0.0, sound: true, muted: false });
+        assert!(e.split(2, 3.5));
+        assert_eq!((e.cuts[2].stinger.is_some(), e.cuts[3].stinger.is_some()), (true, false), "it played twice");
     }
 
     #[test]

@@ -51,11 +51,14 @@ pub struct Overlap {
 }
 
 impl Template {
-    /// The join before cut `i` (1 or more) as it stands.
+    /// The join before cut `i` (1 or more) as it stands; a stinger's
+    /// sound muted on this join only, not in the template (audit
+    /// 2026-11-26: it went onto other joins muted).
     pub fn of_join(cuts: &[Cut], i: usize) -> Template {
         let c = &cuts[i];
         let overlap = (c.crossfade > 0.0).then(|| Overlap { look: c.transition, seconds: c.crossfade, params: c.transition_params.clone() });
-        Template { overlap, edge_out: cuts[i - 1].edge_out.clone(), edge_in: c.edge_in.clone(), stinger: c.stinger.clone(), licence: None }
+        let stinger = c.stinger.clone().map(|s| crate::stinger::Stinger { muted: false, ..s });
+        Template { overlap, edge_out: cuts[i - 1].edge_out.clone(), edge_in: c.edge_in.clone(), stinger, licence: None }
     }
 }
 
@@ -152,6 +155,14 @@ mod tests {
         assert_eq!(load_in(&dir, "Fast whip").unwrap(), t);
         assert!(["", "../x", "a/b", ".hidden"].iter().all(|n| save_in(&dir, n, &t).is_err()));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_muted_stingers_template_plays_its_sound() {
+        let mut cuts = vec![Cut::new("a.mp4".into(), 0.0, 4.0), Cut::new("b.mp4".into(), 0.0, 4.0)];
+        cuts[1].stinger = Some(crate::stinger::Stinger { file: "leaks.mp4".into(), start: 0.0, end: 1.0, cut_at: 0.5, blend: Default::default(), level: -3.0, sound: true, muted: true });
+        let s = Template::of_join(&cuts, 1).stinger.unwrap();
+        assert!(!s.muted && s.level == -3.0, "muted is the join's, its level the stinger's");
     }
 
     #[test]

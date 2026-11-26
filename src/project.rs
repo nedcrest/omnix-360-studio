@@ -283,12 +283,22 @@ pub fn add_volume_key(keys: &mut Vec<VolumeKey>, t: f64, db: f64) -> usize {
 }
 
 /// The point at `t` (within `SAME_POINT`), or a new one there on the line,
-/// so the level doesn't jump: what K does on a sound.
+/// so the level doesn't jump: what K does on a sound. On a bent stretch
+/// the line keeps its shape (audit 2026-11-23: the new point came
+/// straight, the bend squeezed before it — −10.2 dB became −6.0): the
+/// half before keeps the bend exactly (`x^e` splits into itself), the
+/// half after is bent through the old line's level at its middle.
 pub fn volume_key_at(keys: &mut Vec<VolumeKey>, t: f64) -> usize {
-    match keys.iter().position(|k| (k.t - t).abs() < SAME_POINT) {
-        Some(i) => i,
-        None => add_volume_key(keys, t, volume_at(keys, t)),
+    if let Some(i) = keys.iter().position(|k| (k.t - t).abs() < SAME_POINT) {
+        return i;
     }
+    let old = keys.clone();
+    let i = add_volume_key(keys, t, volume_at(&old, t));
+    if i > 0 && i + 1 < keys.len() && keys[i - 1].curve != 0.0 {
+        let (m, b) = (keys[i], keys[i + 1]);
+        keys[i].curve = curve_through(m.volume, b.volume, 0.5, volume_at(&old, (m.t + b.t) / 2.0));
+    }
+    i
 }
 
 /// Point `i` dragged to `t`, `db`: kept between its neighbours (points
@@ -2108,6 +2118,19 @@ pub fn held(aim: Aim<'_>, own: bool, t: f64) -> impl Fn(&crate::view::Follow, f6
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_point_put_on_a_bent_line_keeps_its_shape() {
+        // −12 → 0 dB over 4 s, bent; a point at 1 s.
+        let line = vec![VolumeKey { t: 0.0, volume: -12.0, curve: 1.0 }, VolumeKey { t: 4.0, volume: 0.0, curve: 0.0 }];
+        let mut keys = line.clone();
+        let i = volume_key_at(&mut keys, 1.0);
+        assert_eq!((i, keys.len(), keys[0].curve), (1, 3, 1.0), "the half before keeps its bend");
+        for t in [0.5, 1.0, 1.5, 2.5, 3.0, 3.5] {
+            let (was, now) = (volume_at(&line, t), volume_at(&keys, t));
+            assert!((was - now).abs() < 0.5, "at {t}: {was:.2} became {now:.2}");
+        }
+    }
 
     #[test]
     fn an_edge_grows_to_the_out_point_and_ebbs_from_the_in_point_and_black_takes_the_sound() {

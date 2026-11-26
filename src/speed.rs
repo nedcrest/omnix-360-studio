@@ -336,6 +336,24 @@ impl Speed {
         i
     }
 
+    /// A key at clip time `t` that leaves the curve as it plays: on a held
+    /// stretch (or before the first key, after the last) the rate held,
+    /// in a linear ramp the rate there (a geometric ramp splits exactly);
+    /// none inside a smooth ramp between two rates, which a key there
+    /// would reshape (audit 2026-11-23: «A speed point here» made a held
+    /// 2× a ramp, 6.00 s of edit became 6.91 s).
+    pub fn key_kept(&self, t: f64) -> Option<SpeedKey> {
+        let rate = self.rate_at(t);
+        match self.ramp_at(t) {
+            None => {
+                let ease = self.keys.iter().rev().find(|k| k.t <= t).map_or(Ease::Hold, |k| k.ease);
+                Some(SpeedKey { t, rate, ease })
+            }
+            Some((a, b)) if a.ease == Ease::Linear || (a.rate - b.rate).abs() < 1e-12 => Some(SpeedKey { t, rate, ease: a.ease }),
+            Some(_) => None,
+        }
+    }
+
     /// Key `i` to clip time `t` (kept between its neighbours) and `rate`
     /// (kept in `RANGE`).
     pub fn move_key(&mut self, i: usize, t: f64, rate: f64) {
@@ -420,6 +438,30 @@ pub fn changed(mut speed: Speed, change: SpeedPoint) -> Vec<SpeedKey> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_key_put_where_it_keeps_the_curve_changes_nothing() {
+        use crate::view::Ease::{Hold, Linear, Smooth};
+        let same = |a: &Speed, b: &Speed| (0..=100).all(|i| (a.rate_at(2.0 + i as f64 * 0.1) - b.rate_at(2.0 + i as f64 * 0.1)).abs() < 1e-9);
+        let key = |t, rate, ease| SpeedKey { t, rate, ease };
+        let with = |s: &Speed, t: f64| {
+            let mut n = s.clone();
+            let k = s.key_kept(t).unwrap();
+            n.put_key(k.t, k.rate, k.ease);
+            n
+        };
+        // A 2× held to 8 s, then 1×: a key at 5 s, before 2 s, after 8 s.
+        let held = Speed { keys: vec![key(2.0, 2.0, Hold), key(8.0, 1.0, Hold)], tape: false };
+        for t in [5.0, 1.0, 10.0] {
+            assert!(same(&held, &with(&held, t)), "held, at {t}");
+        }
+        // A linear ramp 1→3× splits exactly; a smooth one is left alone.
+        let linear = Speed { keys: vec![key(2.0, 1.0, Linear), key(8.0, 3.0, Hold)], tape: false };
+        assert!(same(&linear, &with(&linear, 4.5)));
+        let smooth = Speed { keys: vec![key(2.0, 1.0, Smooth), key(8.0, 3.0, Hold)], tape: false };
+        assert_eq!(smooth.key_kept(4.5), None);
+        assert!(smooth.key_kept(9.0).is_some(), "past the ramp, held");
+    }
 
     #[test]
     fn a_cuts_speed_points_are_put_moved_and_taken_away() {

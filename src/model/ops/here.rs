@@ -15,11 +15,15 @@ use crate::view::{Projection, View};
 pub fn at(p: &Project, i: usize, t: f64) -> Vec<(&'static str, Op)> {
     let Some(c) = p.cuts.get(i) else { return Vec::new() };
     let t = t.clamp(c.start, c.end);
-    // Its curve as the speed lane edits it, a point at the rate there:
-    // kept even at 1× throughout, so it shows to be dragged.
+    // Its curve as the speed lane edits it, a point that keeps it as it
+    // plays (`Speed::key_kept`): kept even at 1× throughout, so it shows
+    // to be dragged; not offered inside a smooth ramp it would reshape.
     let mut speed = c.speed.for_editing(c.start);
-    speed.put_key(t, c.speed.rate_at(t), crate::view::Ease::Smooth);
-    let mut items = vec![("A speed point here", Op::Cut(CutOp::SpeedCurve { cut: c.id, keys: speed.keys }))];
+    let mut items = Vec::new();
+    if let Some(k) = speed.key_kept(t) {
+        speed.put_key(k.t, k.rate, k.ease);
+        items.push(("A speed point here", Op::Cut(CutOp::SpeedCurve { cut: c.id, keys: speed.keys })));
+    }
     if let Some(view) = view_at(p, i, t) {
         items.push(("A view keyframe here", Op::Key(KeyOp::View { cut: c.id, t, view, tolerance: 1.0 / 60.0, aims: Vec::new() })));
     }

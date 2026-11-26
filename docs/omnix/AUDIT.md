@@ -7,10 +7,17 @@ Two reviews: Omnix `bb7991d..0c881da`, Dailix `3fa0afb..b53d6d9`.
 touched (Omnix's 21 old warnings are all in untouched files; Dailix
 none). Each bug below failed a scratch test in a throwaway worktree.
 
-The 2026-11-23 list is being worked off at the same time: split copying
-a stinger (`1db7f11`), a stinger left on the first cut (`1a5aaac`), its
-sound before 0 s (`9f69ee8`), «A speed point here» (`44b7556`), a point
-on a bent line (`501c37e`).
+Every «fix now» bug of both lists, 2026-11-23's and this one's, is
+fixed, a commit and a test each:
+- 2026-11-23: split copying a stinger `1db7f11`, a stinger left on the
+  first cut `1a5aaac`, its sound before 0 s `9f69ee8`, «A speed point
+  here» `44b7556`, a point on a bent line `501c37e`, ducking
+  straightening bends `bdc66e2`, `looks --save-template` and a stinger's
+  join `c8bceec`, a stinger shorter than a frame `6a585e4`;
+- this one: Remove and the Ctrl-picked cuts `7a88ac8`, a muted
+  template `37b9bcf`, the licence lines (first vs last, a glued row, a
+  bare row, an emptied file) `72fe698` + Dailix `d98b717`; the core-API
+  gap «replace_file is pub(crate)» with it.
 
 Bugs — fix now:
 - «Remove this transition» deletes the clips picked beside it

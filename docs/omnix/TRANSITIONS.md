@@ -108,7 +108,11 @@ Recommended first (★; all built but the 360 one), the rest for the library lat
 - **Sound:** a transition's middle snapped onto a beat (gap 13), a swish
   under each whip or zoom, a glitch or shake driven by loudness.
 
-## 360 looks (25e, waiting for footage)
+## 360 looks (25e, after the 95 % rule)
+
+Footage is no longer the wait: raw samples of the Osmo 360 and the Osmo
+360 II are on the work machine (2026-11-27, local tests only). The 360
+work starts when the milestones open now reach 95 % (the user's rule).
 
 We hold the whole sphere, so transitions nobody else has: a whip pan
 spinning the view across the sphere into the next clip, little-planet

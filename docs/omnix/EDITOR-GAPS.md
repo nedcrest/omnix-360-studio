@@ -399,7 +399,8 @@ in `OPENOSV.md`. Short list:
 ### 25. Transitions and stingers — spec in `TRANSITIONS.md` (user, 2026-10-22/23)
 
 Where it stands (2026-11-09): built and checked, all but stingers
-(postponed) and the 360 looks (wait for footage). The user wanted few
+(postponed) and the 360 looks (raw samples in hand since 2026-11-27;
+they wait their turn by the 95 % rule). The user wanted few
 banal transitions: a library of non-banal ones, from gl-transitions
 (MIT; each port keeps its Author and License), `TRANSITIONS.md` «The
 library to build from». Every look exists twice, `transition::colour`

@@ -19,6 +19,8 @@ pub enum TemplateMsg {
     /// Take one out of the library: asked first, then answered.
     Remove(String),
     Removed(String, bool),
+    /// Removed, and taken off the joins of this edit it's on (one step).
+    RemovedEverywhere(String),
 }
 
 impl App {
@@ -47,13 +49,30 @@ impl App {
                 }
             }
             TemplateMsg::Remove(name) => {
-                return self.ask(super::ask::Ask {
-                    title: "Remove the template".to_owned(),
-                    text: format!("Take «{name}» out of the templates? Joins it was put on keep their transitions."),
-                    answers: vec![("Remove".to_owned(), Message::Template(TemplateMsg::Removed(name.clone(), true)))],
-                    cancel: Message::Template(TemplateMsg::Removed(name, false)),
-                    field: None,
-                });
+                // The joins it's on said, and offered too (gap 130).
+                let used = template::load(&name).map(|t| t.used_on(&self.edit.cuts).len()).unwrap_or(0);
+                let mut answers = vec![("Remove the template".to_owned(), Message::Template(TemplateMsg::Removed(name.clone(), true)))];
+                let text = if used == 0 {
+                    format!("Take «{name}» out of the templates?")
+                } else {
+                    answers.push(("Remove it, and take it off those joins".to_owned(), Message::Template(TemplateMsg::RemovedEverywhere(name.clone()))));
+                    format!("«{name}» is on {used} join{} of this edit. Put on, it's a copy there: removing the template leaves them as they are, unless you take it off them too.", if used == 1 { "" } else { "s" })
+                };
+                return self.ask(super::ask::Ask { title: "Remove the template".to_owned(), text, answers, cancel: Message::Template(TemplateMsg::Removed(name, false)), field: None });
+            }
+            TemplateMsg::RemovedEverywhere(name) => {
+                if let Ok(t) = template::load(&name) {
+                    self.edit.begin();
+                    for i in t.used_on(&self.edit.cuts) {
+                        let cut = self.edit.cuts[i].id;
+                        let ops = if t.stinger.is_some() { vec![CutOp::Stinger { cut, stinger: None }] } else { vec![CutOp::Transition { cut, look: None }, CutOp::Crossfade { cut, seconds: 0.0 }] };
+                        for op in ops {
+                            self.op(Op::Cut(op));
+                        }
+                    }
+                    self.edit.commit();
+                }
+                return self.on_template(TemplateMsg::Removed(name, true));
             }
             TemplateMsg::Removed(name, true) => {
                 if let Err(e) = template::remove(&name) {

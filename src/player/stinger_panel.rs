@@ -168,17 +168,26 @@ impl App {
         }
     }
 
-    /// The tab's body for join `i`.
+    /// The tab's body for join `i`, in frames (gap 130, `STINGER-UI.md`
+    /// §2): the join's own stinger, its sound, the saved ones to put on,
+    /// a new one cut from the bin's player.
     pub(super) fn stingers_body(&self, i: usize) -> Element<'_, Message> {
-        let to = |m: StingerMsg| Message::Stinger(m);
+        use super::transitions_panel::{framed, note};
         let mut body = column![].spacing(12);
         match &self.edit.cuts[i].stinger {
-            Some(s) => body = body.push(self.stinger_settings(s)),
-            None => body = body.push(super::transitions_panel::note("None on this join: a saved one below, or a new one cut from a video.")),
+            Some(s) => body = body.push(framed("On this join", self.stinger_settings(s))).push(framed("Its sound", self.stinger_sound(s))),
+            None => body = body.push(framed("On this join", note("None: put a saved one on below, or cut a new one."))),
         }
         if !self.stinger_templates.is_empty() {
-            body = body.push(self.saved_stingers());
+            body = body.push(framed("Put a saved one", self.saved_stingers()));
         }
+        body.push(framed("Cut a new one", self.new_stinger())).into()
+    }
+
+    /// A new stinger from the bin's player: its span on the join or in
+    /// between, or saved by name for later.
+    fn new_stinger(&self) -> Element<'_, Message> {
+        let to = |m: StingerMsg| Message::Stinger(m);
         let source = self.bin.source.as_ref().filter(|s| s.clip.is_some()).map(|s| s.path.file_name().unwrap_or_default().to_string_lossy().into_owned());
         let from = match &source {
             Some(name) => format!("From the bin's player: {name} (its picked segment, or I to its playhead)"),
@@ -188,45 +197,63 @@ impl App {
         let choose = tip(button(text("Choose a video…").size(13)).style(button::secondary).on_press(to(StingerMsg::Choose)), text("A stinger pack, from the stingers' folder"), tooltip::Position::Top);
         let name = iced::widget::text_input("Its name", &self.stinger_name).size(13).on_input(|s| Message::Stinger(StingerMsg::Name(s))).on_submit(to(StingerMsg::SaveNew)).width(Length::Fill);
         let ready = source.is_some() && !self.stinger_name.trim().is_empty();
-        let save = tip(button(text("Save as a stinger").size(13)).style(button::secondary).on_press_maybe(ready.then(|| to(StingerMsg::SaveNew))), text("The span as a stinger template, no join needed: then under Saved stingers on any join, in any edit"), tooltip::Position::Top);
-        body.push(column![text("A new one").size(15), quiet(from), ways, row![name, save].spacing(6), choose].spacing(8)).into()
+        let save = tip(button(text("Save as a stinger").size(13)).style(button::secondary).on_press_maybe(ready.then(|| to(StingerMsg::SaveNew))), text("The span as a stinger template, no join needed: then under «Put a saved one» on any join, in any edit"), tooltip::Position::Top);
+        column![quiet(from), ways, row![name, save].spacing(6), choose].spacing(8).into()
     }
 
-    /// The saved stingers, each with its length, on the join or in here.
+    /// The saved stingers, each a card: its name and length, its two ways.
     fn saved_stingers(&self) -> Element<'_, Message> {
         let to = |m: StingerMsg| Message::Stinger(m);
-        let rows = self.stinger_templates.iter().enumerate().map(|(k, (name, s))| column![text(format!("✦ {name}  ·  {:.1} s", s.len())).size(13), put_buttons(Some(to(StingerMsg::Saved(k, false))), Some(to(StingerMsg::Saved(k, true))))].spacing(4).into());
-        column![text("Saved stingers").size(15)].extend(rows).spacing(10).into()
+        let card = |k: usize, name: &str, s: &Stinger| -> Element<'_, Message> {
+            let head = text(format!("✦ {name}  ·  {:.1} s", s.len())).size(13);
+            iced::widget::container(column![head, put_buttons(Some(to(StingerMsg::Saved(k, false))), Some(to(StingerMsg::Saved(k, true))))].spacing(4)).padding(6).width(Length::Fill).style(super::transitions_panel::frame_style).into()
+        };
+        column(self.stinger_templates.iter().enumerate().map(|(k, (name, s))| card(k, name, s))).spacing(6).into()
     }
 
-    /// The join's stinger: its file and span, its cut point, its blend,
-    /// its sound's level, off.
+    /// The join's stinger: its file and span, its cut point, its blend;
+    /// off.
     fn stinger_settings<'a>(&'a self, s: &'a Stinger) -> Element<'a, Message> {
         let to = |m: StingerMsg| Message::Stinger(m);
         let name = s.file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
         let blends = row(Blend::ALL.map(|b| button(text(b.name()).size(12)).padding([3, 6]).style(if b == s.blend { button::primary } else { button::secondary }).on_press(to(StingerMsg::Blend(b))).into())).spacing(4);
         let at_playhead = tip(button(text("At the player's playhead").size(12)).style(button::text).on_press(to(StingerMsg::CutAtPlayhead)), text("Where the bin's player stands in this video: its brightest frame, say"), tooltip::Position::Top);
+        let frames = (s.cut_at * self.frame_len().recip()).round();
         column![
             text(format!("✦ {name}  ·  {:.2} s", s.len())).size(15),
             quiet(format!("{:.2}-{:.2} s of its file", s.start, s.end)),
-            tip(text(format!("Cut point: {:.2} s in", s.cut_at)).size(13), text("Where the edit switches under it"), tooltip::Position::Left),
+            tip(text(format!("Cut point: {:.2} s in (frame {frames:.0})", s.cut_at)).size(13), text("Where the picture under it switches from the cut before to the cut after"), tooltip::Position::Left),
             slider(0.0..=s.len().max(0.01), s.cut_at, |t| Message::Stinger(StingerMsg::CutAt(t))).step(0.01).on_release(to(StingerMsg::Done)),
             at_playhead,
             text("Blend").size(13),
             blends,
-            text(match (s.sound, s.muted) {
-                (false, _) => "It has no sound".to_owned(),
-                (true, true) => "Its sound: muted on this join".to_owned(),
-                (true, false) => format!("Its sound: {:+.1} dB", s.level),
-            })
-            .size(13),
-            slider(crate::stinger::LEVEL.0..=crate::stinger::LEVEL.1, s.level, |v| Message::Stinger(StingerMsg::Level(v))).step(0.5).on_release(to(StingerMsg::Done)),
-            button(text(if s.muted { "Unmute this transition's sound" } else { "Mute this transition's sound" }).size(12)).style(button::text).on_press_maybe(self.join_index().filter(|_| s.sound).map(|i| to(StingerMsg::Mute(i, !s.muted)))),
             button(text("Take it off").size(13)).style(button::secondary).width(Length::Shrink).on_press(to(StingerMsg::TakeOff)),
         ]
         .spacing(6)
         .into()
     }
+
+    /// The join's stinger's sound: its level, muted on this join or not.
+    fn stinger_sound<'a>(&'a self, s: &'a Stinger) -> Element<'a, Message> {
+        let to = |m: StingerMsg| Message::Stinger(m);
+        if !s.sound {
+            return quiet("It has no sound".to_owned()).into();
+        }
+        let said = if s.muted { "Muted on this join".to_owned() } else { format!("Level: {:+.1} dB", s.level) };
+        column![
+            text(said).size(13),
+            slider(crate::stinger::LEVEL.0..=crate::stinger::LEVEL.1, s.level, |v| Message::Stinger(StingerMsg::Level(v))).step(0.5).on_release(to(StingerMsg::Done)),
+            button(text(mute_label(s.muted)).size(12)).style(button::text).on_press_maybe(self.join_index().map(|i| to(StingerMsg::Mute(i, !s.muted)))),
+        ]
+        .spacing(6)
+        .into()
+    }
+}
+
+/// «Mute this transition's sound», or «Unmute» when it is: the panel's
+/// button and the lane's menu say it alike.
+pub(super) fn mute_label(muted: bool) -> &'static str {
+    if muted { "Unmute this transition's sound" } else { "Mute this transition's sound" }
 }
 
 /// The two ways a stinger goes in, said in full (the user, 2026-11-23:

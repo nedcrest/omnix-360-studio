@@ -32,7 +32,7 @@ fn framed(g: Element<'_, Message>) -> Element<'_, Message> {
     container(g)
         .padding(10)
         .width(WIDTH - 24.0)
-        .style(|theme: &iced::Theme| container::Style { border: iced::Border { color: theme.extended_palette().background.strong.color, width: 1.0, radius: 6.0.into() }, ..container::Style::default() })
+        .style(super::transitions_panel::frame_style)
         .into()
 }
 

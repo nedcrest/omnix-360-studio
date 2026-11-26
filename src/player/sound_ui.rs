@@ -450,8 +450,7 @@ impl App {
     /// join, or back; nothing for one without sound.
     fn stinger_menu<'a>(&'a self, i: usize) -> Option<Element<'a, Message>> {
         let s = self.edit.cuts.get(i)?.stinger.as_ref().filter(|s| s.sound)?;
-        let label = if s.muted { "Unmute this transition's sound" } else { "Mute this transition's sound" };
-        Some(button(text(label).size(13)).style(button::text).width(Length::Fill).padding([5, 10]).on_press(Message::Stinger(super::stinger_panel::StingerMsg::Mute(i, !s.muted))).into())
+        Some(button(text(super::stinger_panel::mute_label(s.muted)).size(13)).style(button::text).width(Length::Fill).padding([5, 10]).on_press(Message::Stinger(super::stinger_panel::StingerMsg::Mute(i, !s.muted))).into())
     }
 
     fn cut_menu<'a>(&'a self, i: usize, t: f64, items: &mut Vec<Element<'a, Message>>, rows: &mut (usize, usize, usize)) {

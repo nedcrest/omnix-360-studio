@@ -61,6 +61,24 @@ impl Template {
         Template { overlap, edge_out: cuts[i - 1].edge_out.clone(), edge_in: c.edge_in.clone(), stinger, licence: None }
     }
 
+    /// The joins (their cuts' places) in `cuts` that hold what it puts on
+    /// one: its stinger (the same span of the same file) or its overlap
+    /// (the same look, as long). Asked about before it's removed (gap
+    /// 130: placed joins keep a copy, the user didn't expect it).
+    pub fn used_on(&self, cuts: &[Cut]) -> Vec<usize> {
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+        (1..cuts.len())
+            .filter(|&i| {
+                let c = &cuts[i];
+                match (&self.stinger, &self.overlap) {
+                    (Some(s), _) => c.stinger.as_ref().is_some_and(|t| t.file == s.file && near(t.start, s.start) && near(t.end, s.end)),
+                    (None, Some(o)) => c.crossfade > 0.0 && near(c.crossfade, o.seconds) && c.transition == o.look,
+                    (None, None) => false,
+                }
+            })
+            .collect()
+    }
+
     /// The join before cut `i` to save: as `of_join`, a stinger's licence
     /// read from beside its file (audit 2026-11-23: only the player's
     /// handler did, `omnix looks --save-template` saved it without).
@@ -164,6 +182,19 @@ mod tests {
         assert_eq!(load_in(&dir, "Fast whip").unwrap(), t);
         assert!(["", "../x", "a/b", ".hidden"].iter().all(|n| save_in(&dir, n, &t).is_err()));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_template_finds_the_joins_it_was_put_on() {
+        let leak = crate::stinger::Stinger { file: "leaks.mp4".into(), start: 1.0, end: 2.0, cut_at: 0.5, blend: Default::default(), level: 0.0, sound: true, muted: false };
+        let mut cuts: Vec<Cut> = (0..4).map(|_| Cut::new("a.mp4".into(), 0.0, 4.0)).collect();
+        cuts[1].stinger = Some(crate::stinger::Stinger { cut_at: 0.7, muted: true, ..leak.clone() });
+        cuts[3].stinger = Some(crate::stinger::Stinger { end: 2.5, ..leak.clone() });
+        let t = Template { stinger: Some(leak), ..Default::default() };
+        assert_eq!(t.used_on(&cuts), [1], "the same span, settings moved since; not another span");
+        cuts[2].crossfade = 0.5;
+        let fade = Template { overlap: Some(Overlap { look: None, seconds: 0.5, params: BTreeMap::new() }), ..Default::default() };
+        assert_eq!(fade.used_on(&cuts), [2]);
     }
 
     #[test]

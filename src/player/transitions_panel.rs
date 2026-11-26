@@ -345,6 +345,18 @@ pub(super) fn note(s: &str) -> iced::widget::Text<'_> {
     text(s).size(13).style(text::secondary)
 }
 
+/// A panel's group drawn as a frame: a thin rounded border in the theme's
+/// strong background, the effects' extended view and the Stingers tab
+/// alike (gap 130, `STINGER-UI.md` §2).
+pub(super) fn frame_style(theme: &iced::Theme) -> container::Style {
+    container::Style { border: iced::Border { color: theme.extended_palette().background.strong.color, width: 1.0, radius: 6.0.into() }, ..container::Style::default() }
+}
+
+/// `body` under its `title` in a frame, the panel's width.
+pub(super) fn framed<'a>(title: &'a str, body: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    container(column![text(title).size(14), body.into()].spacing(8)).padding(10).width(Length::Fill).style(frame_style).into()
+}
+
 /// «Length − 0.50 s +», by the transitions' steps.
 pub(super) fn length_row<'a>(length: String, by: impl Fn(i64) -> Message) -> Element<'a, Message> {
     let step = |label: &'static str, steps: i64| button(text(label).size(14)).padding([2, 10]).style(button::secondary).on_press(by(steps));

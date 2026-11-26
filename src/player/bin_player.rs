@@ -262,6 +262,16 @@ impl App {
                     p.scrub_end();
                 }
             }
+            m @ (SourceMsg::In(_) | SourceMsg::Out(_) | SourceMsg::Remove) => return self.source_marking(m),
+            m @ (SourceMsg::Role(_) | SourceMsg::Note(_) | SourceMsg::NoteSave | SourceMsg::Pick(_)) => return self.source_segment(m),
+        }
+        Task::none()
+    }
+
+    /// The clip's marking: its in point, a segment's ends, a segment
+    /// removed (the sheet's, as Dailix marks them).
+    fn source_marking(&mut self, msg: SourceMsg) -> Task<Message> {
+        match msg {
             SourceMsg::In(false) | SourceMsg::Out(false) => {
                 if let Some(s) = &mut self.bin.source {
                     s.mark_in = None;
@@ -294,21 +304,6 @@ impl App {
                     }
                 }
             }
-            SourceMsg::Role(role) => {
-                let note = self.bin.source.as_ref().and_then(|s| s.draft.clone().or_else(|| s.picked.and_then(|i| s.marks.get(i)).map(|m| m.note.clone())));
-                self.describe_picked(role, note);
-            }
-            SourceMsg::Note(action) => {
-                if let Some(s) = &mut self.bin.source {
-                    let edit = action.is_edit();
-                    s.note.perform(action);
-                    if edit {
-                        // One line, as the contact sheet keeps it.
-                        s.draft = Some(s.note.text().replace('\n', " ").trim_end().to_owned());
-                    }
-                }
-            }
-            SourceMsg::NoteSave => self.save_draft(),
             SourceMsg::Remove => {
                 let Some(s) = &self.bin.source else { return Task::none() };
                 let Some(m) = s.picked.and_then(|i| s.marks.get(i)).cloned() else { return Task::none() };
@@ -339,6 +334,29 @@ impl App {
                 self.selection = crate::model::selection::Selection::None;
                 self.after_edit(self.edit.offset(first.min(self.edit.cuts.len())));
             }
+            _ => {}
+        }
+        Task::none()
+    }
+
+    /// A segment picked, its role and its note.
+    fn source_segment(&mut self, msg: SourceMsg) -> Task<Message> {
+        match msg {
+            SourceMsg::Role(role) => {
+                let note = self.bin.source.as_ref().and_then(|s| s.draft.clone().or_else(|| s.picked.and_then(|i| s.marks.get(i)).map(|m| m.note.clone())));
+                self.describe_picked(role, note);
+            }
+            SourceMsg::Note(action) => {
+                if let Some(s) = &mut self.bin.source {
+                    let edit = action.is_edit();
+                    s.note.perform(action);
+                    if edit {
+                        // One line, as the contact sheet keeps it.
+                        s.draft = Some(s.note.text().replace('\n', " ").trim_end().to_owned());
+                    }
+                }
+            }
+            SourceMsg::NoteSave => self.save_draft(),
             SourceMsg::Pick(i) => {
                 self.save_draft();
                 let Some(s) = &mut self.bin.source else { return Task::none() };
@@ -352,6 +370,7 @@ impl App {
                     p.jump(start, playing);
                 }
             }
+            _ => {}
         }
         Task::none()
     }

@@ -518,6 +518,9 @@ enum Message {
     /// one edit time to another; cut `.0`'s edge look on `.1` dragged to
     /// `.2` seconds.
     TransitionZone(usize, Option<crate::model::ops::End>),
+    /// A transition taken away from its menu: what it names selected, then
+    /// deleted as Del does (its toast, one undo step).
+    RemoveTransition(crate::model::selection::Selection),
     TransitionDraw(f64, f64),
     EdgeSeconds(usize, crate::model::ops::End, f64),
     /// The automation lanes' presses and drags (gap 39).
@@ -1436,7 +1439,7 @@ impl App {
             }
             m @ (Message::MarkEdit { .. } | Message::MarkNote { .. } | Message::MarkSave | Message::MarkDelete | Message::MarkClose | Message::AddMark | Message::MarkMove { .. } | Message::MarkSelect { .. }) => self.on_marks(m),
             m @ (Message::Tick | Message::TimelineZoom { .. } | Message::TimelineWheel { .. } | Message::TimelineZoomTo { .. } | Message::TimelinePan { .. } | Message::Toggle | Message::Scrub { .. } | Message::ScrubDone) => self.on_transport(m),
-            m @ (Message::Select { .. } | Message::SelectOne(_) | Message::AddBlank | Message::SoundEdge { .. } | Message::Trim { .. } | Message::MoveCut { .. } | Message::SelectAtPlayhead | Message::StepsRested { .. } | Message::ToastGone { .. } | Message::StepNoteGone { .. } | Message::TrimToPlayhead { .. } | Message::Crossfade { .. } | Message::ToggleCrossfade | Message::Split | Message::DeleteCut | Message::Undo | Message::Redo) => self.on_cuts(m),
+            m @ (Message::Select { .. } | Message::SelectOne(_) | Message::AddBlank | Message::SoundEdge { .. } | Message::Trim { .. } | Message::MoveCut { .. } | Message::SelectAtPlayhead | Message::StepsRested { .. } | Message::ToastGone { .. } | Message::StepNoteGone { .. } | Message::TrimToPlayhead { .. } | Message::Crossfade { .. } | Message::ToggleCrossfade | Message::Split | Message::DeleteCut | Message::RemoveTransition(_) | Message::Undo | Message::Redo) => self.on_cuts(m),
             Message::Speed(m) => self.on_speed(m),
             m @ (Message::CopyCuts | Message::PasteCuts(_)) => {
                 self.on_clipboard(m);

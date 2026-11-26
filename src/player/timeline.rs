@@ -2649,7 +2649,11 @@ impl Timeline {
             let shape = Path::rectangle(Point::new(l, top), Size::new(r - l, h));
             frame.fill(&shape, TRANSITION.scale_alpha(if side.is_none() { 0.55 } else { 0.3 }));
             frame.stroke(&shape, Stroke::default().with_width(1.0).with_color(TRANSITION));
-            if side.is_none() && self.picked.join() == Some(join) {
+            let picked = match side {
+                None => self.picked.join() == Some(join),
+                Some(end) => self.picked.edge() == Some((cut, end)),
+            };
+            if picked {
                 selection_frame(frame, &block_path((l, r), top, h), theme);
             }
             // Its look's name, where it fits and the lane's open.
@@ -2923,9 +2927,9 @@ impl Timeline {
         } else if let Some(lane) = self.rows.sound_at_y(p.y) {
             let which = self.sounds[lane].which;
             self.music_at(lane, p.x, bounds).map_or(Menu::Track(which), |i| Menu::Own(Own::Clip(which, i)))
-        } else if let Some(z) = self.rows.on_transitions(p.y).then(|| self.stinger_zones(bounds)).and_then(|zs| zs.into_iter().find(|z| p.x >= z.1 && p.x <= z.2)) {
-            // A stinger on the transitions lane: its sound muted or not.
-            Menu::Stinger(z.0)
+        } else if let Some(Hit::Zone { join, side }) = self.rows.on_transitions(p.y).then(|| self.zone_hit(p.x, bounds)) {
+            // A transition on its lane: taken away, a stinger's sound muted.
+            Menu::Transition(join, side)
         } else if p.y < self.rows.effects_top {
             // A cut's picture: its menu (its pieces, Info, its speed).
             let i = self.block_at(p.x, bounds)?;

@@ -51,11 +51,10 @@ impl App {
     fn open_zone(&mut self, join: usize, side: Option<End>) {
         self.join = self.edit.cuts.get(join).map(|c| c.id);
         self.side = Some(super::Side::Transitions);
+        self.selection = zone_selection(&self.edit, join, side);
         match side {
-            None => {
-                self.transitions_tab = Kind::Overlap;
-                self.selection = crate::model::selection::Selection::join_at(&self.edit, join);
-            }
+            // A stinger's join opens on its own tab.
+            None => self.transitions_tab = if self.edit.cuts.get(join).is_some_and(|c| c.stinger.is_some()) { Kind::Stingers } else { Kind::Overlap },
             Some(end) => (self.transitions_tab, self.edge_side) = (Kind::Edges, end),
         }
     }
@@ -144,4 +143,16 @@ impl App {
 /// A cut's look on `end`.
 fn edge_of(c: &Cut, end: End) -> Option<&Edge> {
     if end == End::In { c.edge_in.as_ref() } else { c.edge_out.as_ref() }
+}
+
+/// What a zone on the transitions lane names: the join before cut `join`
+/// (its overlap, look or stinger), or an edge look — the start of cut
+/// `join`, or the end of the cut before it.
+pub(super) fn zone_selection(p: &crate::project::Project, join: usize, side: Option<End>) -> crate::model::selection::Selection {
+    use crate::model::selection::Selection;
+    match side {
+        None => Selection::join_at(p, join),
+        Some(End::In) => Selection::edge_at(p, join, End::In),
+        Some(End::Out) => join.checked_sub(1).map_or(Selection::None, |i| Selection::edge_at(p, i, End::Out)),
+    }
 }

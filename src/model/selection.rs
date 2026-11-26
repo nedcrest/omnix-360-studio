@@ -25,8 +25,11 @@ pub enum Selection {
     /// The marker at clip time `.1` on cut `.0`.
     Mark(Id, f64),
     /// The join before a cut, its transition (user, 2026-11-08: a click on
-    /// a crossfade's X picks it).
+    /// a crossfade's X picks it) or its stinger.
     Join(Id),
+    /// A cut's edge look at its start or end (the user, 2026-11-26: a
+    /// transition on the lane couldn't be picked and deleted).
+    Edge(Id, super::ops::End),
 }
 
 impl Selection {
@@ -64,10 +67,23 @@ impl Selection {
     }
 
     /// The selected join's cut (the one after it) in `p`, while the join
-    /// has an overlap or a look: taken away, it's gone.
+    /// has an overlap, a look or a stinger: taken away, it's gone.
     pub fn join(self, p: &Project) -> Option<usize> {
         let Selection::Join(id) = self else { return None };
-        p.cut_index(id).filter(|&i| i > 0 && (p.cuts[i].crossfade > 0.0 || p.cuts[i].transition.is_some()))
+        p.cut_index(id).filter(|&i| i > 0 && (p.cuts[i].crossfade > 0.0 || p.cuts[i].transition.is_some() || p.cuts[i].stinger.is_some()))
+    }
+
+    /// The edge look of cut `i` of `p` at `end`.
+    pub fn edge_at(p: &Project, i: usize, end: super::ops::End) -> Self {
+        p.cuts.get(i).map_or(Selection::None, |c| Selection::Edge(c.id, end))
+    }
+
+    /// The selected edge look's cut in `p` and its end, while it's there.
+    pub fn edge(self, p: &Project) -> Option<(usize, super::ops::End)> {
+        let Selection::Edge(id, end) = self else { return None };
+        let i = p.cut_index(id)?;
+        let c = &p.cuts[i];
+        (if end == super::ops::End::In { c.edge_in.is_some() } else { c.edge_out.is_some() }).then_some((i, end))
     }
 
     /// The selected marker's cut (its place in `p`) and clip time.
@@ -134,6 +150,7 @@ impl Selection {
             Selection::Item(_) => self.item(p).is_some(),
             Selection::Mark(..) => self.mark(p).is_some(),
             Selection::Join(_) => self.join(p).is_some(),
+            Selection::Edge(..) => self.edge(p).is_some(),
         };
         if there { self } else { Selection::None }
     }
@@ -151,6 +168,7 @@ pub enum Picked {
     Item(ItemRef),
     Mark(usize, f64),
     Join(usize),
+    Edge(usize, super::ops::End),
 }
 
 impl Selection {
@@ -164,6 +182,7 @@ impl Selection {
             Selection::Item(_) => self.item(p).map(Picked::Item),
             Selection::Mark(..) => self.mark(p).map(|(i, t)| Picked::Mark(i, t)),
             Selection::Join(_) => self.join(p).map(Picked::Join),
+            Selection::Edge(..) => self.edge(p).map(|(i, e)| Picked::Edge(i, e)),
         };
         found.unwrap_or_default()
     }
@@ -188,6 +207,9 @@ impl Picked {
     pub fn join(self) -> Option<usize> {
         if let Picked::Join(i) = self { Some(i) } else { None }
     }
+    pub fn edge(self) -> Option<(usize, super::ops::End)> {
+        if let Picked::Edge(i, e) = self { Some((i, e)) } else { None }
+    }
 }
 
 impl Edit {
@@ -205,13 +227,26 @@ impl Edit {
             Selection::Point(sound, t) => Op::Sound(SoundOp::DeletePoint { sound, t }),
             Selection::Item(item) => Op::Item(ItemOp::Delete { item }),
             Selection::Mark(cut, t) => Op::Cut(CutOp::Unmark { cut, t }),
-            // A join's transition and its overlap, one undo step.
+            // Everything on a join — its stinger, its look, its overlap —
+            // one undo step.
             Selection::Join(cut) => {
+                let Some(c) = self.cut_index(cut).map(|i| &self.cuts[i]) else { return false };
+                let mut ops = Vec::new();
+                if c.stinger.is_some() {
+                    ops.push(Op::Cut(CutOp::Stinger { cut, stinger: None }));
+                }
+                if c.transition.is_some() {
+                    ops.push(Op::Cut(CutOp::Transition { cut, look: None }));
+                }
+                if c.crossfade > 0.0 {
+                    ops.push(Op::Cut(CutOp::Crossfade { cut, seconds: 0.0 }));
+                }
                 self.begin();
-                let done = self.apply(&Op::Cut(CutOp::Transition { cut, look: None })).is_ok() && self.apply(&Op::Cut(CutOp::Crossfade { cut, seconds: 0.0 })).is_ok();
+                let done = ops.iter().all(|op| self.apply(op).is_ok());
                 self.commit();
                 return done;
             }
+            Selection::Edge(cut, end) => Op::Cut(CutOp::Edge { cut, end, look: None, seconds: 0.0 }),
         };
         self.apply(&op).is_ok()
     }
@@ -253,6 +288,23 @@ mod tests {
         let mut gone = edit();
         gone.delete(cut);
         assert_eq!(cut.picked(&gone), Picked::None);
+    }
+
+    /// The user (2026-11-26): a stinger on the lane couldn't be picked
+    /// and deleted (a join counted only an overlap or a look), nor an
+    /// edge look at all.
+    #[test]
+    fn a_stinger_and_an_edge_look_are_picked_and_deleted() {
+        use crate::model::ops::End;
+        let mut e = edit();
+        e.cuts[1].stinger = Some(crate::stinger::Stinger { file: "leaks.mp4".into(), start: 0.0, end: 1.0, cut_at: 0.5, blend: Default::default(), level: 0.0, sound: true, muted: false });
+        e.cuts[1].edge_in = Some(crate::project::Edge { look: crate::transition::Look::EdgeBlur, seconds: 0.5, params: Default::default() });
+        let (join, edge) = (Selection::join_at(&e, 1), Selection::edge_at(&e, 1, End::In));
+        assert_eq!((join.picked(&e), edge.picked(&e)), (Picked::Join(1), Picked::Edge(1, End::In)));
+        assert_eq!(Selection::edge_at(&e, 1, End::Out).picked(&e), Picked::None, "no look there");
+        assert!(e.delete(join) && e.cuts[1].stinger.is_none());
+        assert!(e.delete(edge) && e.cuts[1].edge_in.is_none());
+        assert!(e.undo() && e.undo() && e.cuts[1].stinger.is_some() && e.cuts[1].edge_in.is_some(), "a step each");
     }
 
     #[test]

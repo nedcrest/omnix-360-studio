@@ -171,6 +171,10 @@ impl App {
                 }
             }
             Message::DeleteCut => return self.delete_selected(),
+            Message::RemoveTransition(sel) => {
+                self.selection = sel;
+                return self.delete_selected();
+            }
             Message::SelectAtPlayhead => {
                 // The cut playing there (the one shown through a crossfade).
                 if self.playing_cut().is_some() {
@@ -301,7 +305,7 @@ impl App {
             Selection::Point(..) => "Point deleted",
             Selection::Item(_) => "Overlay deleted",
             Selection::Mark(..) => "Marker deleted",
-            Selection::Join(_) => "Transition taken away",
+            Selection::Join(_) | Selection::Edge(..) => "Transition taken away",
             Selection::None => return Task::none(),
         };
         let at = s.cut(&self.edit);

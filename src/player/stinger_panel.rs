@@ -260,6 +260,22 @@ mod tests {
         let _ = app.update(Message::Stinger(StingerMsg::Saved(7, false)));
     }
 
+    /// The user (2026-11-26): a stinger on the lane couldn't be picked
+    /// and deleted. A click on it picks its join on the Stingers tab; Del
+    /// (or the menu's Remove) takes it off, one undo step.
+    #[test]
+    fn a_stinger_on_the_lane_is_picked_and_removed() {
+        use super::super::{Message, tests::app};
+        use crate::model::selection::Selection;
+        let mut app = app();
+        app.edit.cuts[1].stinger = Some(crate::stinger::Stinger { file: "nowhere/pack.mp4".into(), start: 1.0, end: 1.8, cut_at: 0.4, blend: crate::layers::Blend::Screen, level: 0.0, sound: true, muted: false });
+        let _ = app.update(Message::TransitionZone(1, None));
+        assert_eq!((app.selection, app.transitions_tab), (Selection::join_at(&app.edit, 1), super::super::transitions_panel::Kind::Stingers));
+        let _ = app.update(Message::RemoveTransition(app.selection));
+        assert!(app.edit.cuts[1].stinger.is_none() && app.toast.is_some());
+        assert!(app.edit.undo() && app.edit.cuts[1].stinger.is_some());
+    }
+
     /// The user (2026-11-23): a right-click on a stinger mutes its sound
     /// on that join; the menu closes; Ctrl+Z brings it back.
     #[test]
@@ -269,7 +285,7 @@ mod tests {
         let mut app = app();
         let flash = crate::stinger::Stinger { file: "nowhere/pack.mp4".into(), start: 1.0, end: 1.8, cut_at: 0.4, blend: crate::layers::Blend::Screen, level: 0.0, sound: true, muted: false };
         app.edit.cuts[1].stinger = Some(flash);
-        app.sound_menu = Some((super::super::sound_ui::Menu::Stinger(1), iced::Point::ORIGIN));
+        app.sound_menu = Some((super::super::sound_ui::Menu::Transition(1, None), iced::Point::ORIGIN));
         let _ = app.update(Message::Stinger(StingerMsg::Mute(1, true)));
         assert!(app.edit.cuts[1].stinger.as_ref().is_some_and(|s| s.muted) && app.sound_menu.is_none());
         assert!(app.edit.undo() && !app.edit.cuts[1].stinger.as_ref().unwrap().muted);

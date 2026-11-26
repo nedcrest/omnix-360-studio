@@ -46,8 +46,10 @@ pub enum Menu {
     /// joined back («This was one clip»), Info, what can go there (gap
     /// 31d), its speed.
     Cut(usize, f64),
-    /// The stinger on the join before cut `usize`: its sound muted there.
-    Stinger(usize),
+    /// A transition on its lane (`Hit::Zone`): the join before cut
+    /// `usize` or an edge look at its side; taken away, a stinger's sound
+    /// muted.
+    Transition(usize, Option<crate::model::ops::End>),
     /// An automation lane's head: its scale, fitted or whole (gap 108).
     Scale(super::automation_ui::Param),
     /// A text or picture lane's head: its name and its sync lock.
@@ -402,7 +404,7 @@ impl App {
                 items.push(tip(lock, text("Trimming, deleting or adding a cut keeps the text and pictures over each picture with it: shortened where it goes"), tooltip::Position::Right));
             }
             Menu::Cut(i, t) => self.cut_menu(i, t, &mut items, &mut rows),
-            Menu::Stinger(i) => items.extend(self.stinger_menu(i)),
+            Menu::Transition(join, side) => items.extend(self.transition_menu(join, side)),
             Menu::Scale(param) => {
                 let whole = self.absolute_lanes.contains(&param);
                 let tick = |on: bool, label: &str| format!("{}{label}", if on { "✓ " } else { "" });
@@ -432,6 +434,18 @@ impl App {
 impl App {
     /// Cut `i`'s picture menu: its pieces joined back, Info, lifting it
     /// onto the overlay lane, its speed (gap 31) and its pitch at speed.
+    /// A transition's menu on its lane: taken away; a stinger's sound
+    /// muted on its join.
+    fn transition_menu<'a>(&'a self, join: usize, side: Option<crate::model::ops::End>) -> Vec<Element<'a, Message>> {
+        let sel = super::transition_edges::zone_selection(&self.edit, join, side);
+        let remove = button(text("Remove this transition (Del)").size(13)).style(button::text).width(Length::Fill).padding([5, 10]).on_press(Message::RemoveTransition(sel));
+        let mut items = vec![remove.into()];
+        if side.is_none() {
+            items.extend(self.stinger_menu(join));
+        }
+        items
+    }
+
     /// A stinger's menu on the transitions lane: its sound muted on its
     /// join, or back; nothing for one without sound.
     fn stinger_menu<'a>(&'a self, i: usize) -> Option<Element<'a, Message>> {

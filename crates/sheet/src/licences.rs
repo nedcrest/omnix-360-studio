@@ -52,25 +52,44 @@ pub fn licence_lines(text: &str) -> Vec<Entry> {
         .collect()
 }
 
-/// `text` (a `LICENSES.md`) with `file`'s licence and credit set (none
-/// or blank: «⚠ to check» again); every other line kept as it was, the
-/// file's own source cell too. None when the file has no line.
+/// The line `text` holds for `file`: the last if there are several (a
+/// link fetched again adds one), the name compared as a row writes it
+/// (`cell`: a `|` in it becomes `/`). One answer for every reader and
+/// for `with_terms` (audit 2026-11-26: the window wrote the first line
+/// while the readers took the last).
+pub fn line_for(text: &str, file: &str) -> Option<Entry> {
+    let name = cell(file);
+    licence_lines(text).into_iter().rev().find(|e| e.file == name)
+}
+
+/// `text` with `row` added on a line of its own: the heading (`what`) and
+/// the table's header first when `text` has none yet. Every row goes in
+/// this way (audit 2026-11-26: a row glued onto a last line without a
+/// newline, a file without its heading).
+pub fn with_row(text: &str, what: &str, row: &str) -> String {
+    let mut out = if text.trim().is_empty() { crate::layout::licences_header(what) } else { text.to_owned() };
+    if !out.ends_with('\n') {
+        out.push('\n');
+    }
+    out.push_str(row);
+    out
+}
+
+/// `text` (a `LICENSES.md`) with `file`'s licence and credit set on its
+/// line (`line_for`'s; none or blank: «⚠ to check» again); every other
+/// line kept as it was, the file's own source cell too. None when the
+/// file has no line.
 pub fn with_terms(text: &str, file: &str, licence: Option<&str>, credit: Option<&str>) -> Option<String> {
     let term = |s: Option<&str>| s.map(str::trim).filter(|s| !s.is_empty()).map_or(CHECK.to_owned(), cell);
-    let mut found = false;
-    let mut out = String::with_capacity(text.len() + 32);
-    for line in text.split_inclusive('\n') {
-        let is_it = licence_lines(line).first().is_some_and(|e| e.file == file);
-        if !is_it || found {
-            out.push_str(line);
-            continue;
-        }
-        found = true;
-        let cells: Vec<&str> = line.trim().trim_start_matches('|').trim_end_matches('|').split('|').map(str::trim).collect();
-        let rest = cells.get(4..).map(|r| r.iter().map(|c| format!(" {c} |")).collect::<String>()).unwrap_or_default();
-        out.push_str(&format!("| {} | {} | {} | {} |{rest}\n", cells[0], cells.get(1).copied().unwrap_or(""), term(licence), term(credit)));
-    }
-    found.then_some(out)
+    let name = cell(file);
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let k = lines.iter().rposition(|l| licence_lines(l).first().is_some_and(|e| e.file == name))?;
+    let line = lines[k];
+    let cells: Vec<&str> = line.trim().trim_start_matches('|').trim_end_matches('|').split('|').map(str::trim).collect();
+    let rest = cells.get(4..).map(|r| r.iter().map(|c| format!(" {c} |")).collect::<String>()).unwrap_or_default();
+    let end = if line.ends_with('\n') { "\n" } else { "" };
+    let new = format!("| {} | {} | {} | {} |{rest}{end}", cells[0], cells.get(1).copied().unwrap_or(""), term(licence), term(credit));
+    Some(lines.iter().enumerate().map(|(i, l)| if i == k { new.as_str() } else { l }).collect())
 }
 
 #[cfg(test)]
@@ -93,6 +112,26 @@ mod tests {
         let back = with_terms(&set, "a.mp4", Some("  "), None).unwrap();
         assert_eq!(back, text, "blank: to check again");
         assert!(with_terms(text, "c.mp4", None, None).is_none(), "no line for it");
+    }
+
+    #[test]
+    fn the_last_line_for_a_file_is_the_one_read_and_set() {
+        let text = format!("{}{}", licence_row("a.mp4", "https://x", None, None, "2030-05-01"), licence_row("a.mp4", "https://x", None, None, "2030-06-01"));
+        let set = with_terms(&text, "a.mp4", Some("CC0"), Some("Some One")).unwrap();
+        let line = line_for(&set, "a.mp4").unwrap();
+        assert_eq!((line.licence.as_deref(), line.from.as_deref()), (Some("CC0"), Some("https://x (2030-06-01)")), "the last, as read");
+        // A name with «|», written as «/» in its row: still found.
+        let piped = licence_row("a|b.mp4", "x", None, None, "d");
+        assert!(line_for(&piped, "a|b.mp4").is_some() && with_terms(&piped, "a|b.mp4", Some("CC0"), None).is_some());
+    }
+
+    #[test]
+    fn a_row_goes_in_on_its_own_line_under_a_heading() {
+        let row = licence_row("a.mp4", "x", None, None, "d");
+        let fresh = with_row("", "Stinger packs", &row);
+        assert!(fresh.starts_with("# Stinger packs\n") && fresh.contains("| file | source |") && fresh.ends_with(&row));
+        let glued = with_row("# X\n\n| `b.mp4` | y | CC0 | Z |", "X", &row);
+        assert!(glued.ends_with(&format!("|\n{row}")) && line_for(&glued, "a.mp4").is_some() && line_for(&glued, "b.mp4").is_some());
     }
 
     #[test]

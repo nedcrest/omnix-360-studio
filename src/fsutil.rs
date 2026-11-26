@@ -87,7 +87,7 @@ fn moved_over(old: &Path, new: PathBuf) -> PathBuf {
 /// full disk mid-save left a project (or the settings) cut short. The new
 /// file keeps the old one's permissions, and a symlink's target is what
 /// gets replaced, not the link.
-pub(crate) fn replace_file(path: &Path, bytes: &[u8]) -> Result<()> {
+pub fn replace_file(path: &Path, bytes: &[u8]) -> Result<()> {
     use std::io::Write;
     let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
     let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));

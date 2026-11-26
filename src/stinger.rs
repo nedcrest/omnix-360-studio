@@ -134,7 +134,7 @@ pub fn licence_beside(file: &std::path::Path) -> Option<String> {
 /// What the LICENSES.md `text` says of file `name`: its licence, whom to
 /// credit and where it came from, as one line; none without a line.
 pub fn licence_of(text: &str, name: &str) -> Option<String> {
-    let e = dailix_sheet::licences::licence_lines(text).into_iter().rev().find(|e| e.file == name)?;
+    let e = dailix_sheet::licences::line_for(text, name)?;
     let or_check = |v: Option<String>| v.unwrap_or_else(|| "⚠ to check".to_owned());
     Some(format!("{} · {} · {}", or_check(e.licence), or_check(e.credit), e.from.unwrap_or_default()))
 }

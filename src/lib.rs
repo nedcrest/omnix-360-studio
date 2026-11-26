@@ -65,7 +65,7 @@ mod style;
 mod autocolour;
 mod automation;
 mod animate;
-mod fsutil;
+pub mod fsutil;
 mod pipeline;
 mod preview;
 /// Project cards (gap 110): an edit's frames, for the start pages.

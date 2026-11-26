@@ -36,6 +36,15 @@ pub struct Source {
     /// segment it was filled from (its place, start and end).
     pub note: text_editor::Content,
     note_for: Option<(usize, f64, Option<f64>)>,
+    /// A stinger's cut point set with «◆ Cut point here» (file time), for
+    /// the span being cut (gap 130); forgotten when the span changes.
+    pub cut_mark: Option<f64>,
+}
+
+/// Whether the bin player cuts stingers from `path` (gap 130): a pack in
+/// the stingers' folder every trip shares.
+pub fn is_pack(path: &std::path::Path) -> bool {
+    crate::stinger::packs().is_some_and(|dir| path.starts_with(dir))
 }
 
 /// What `write_sheet` did.
@@ -69,11 +78,24 @@ pub enum SourceMsg {
     Out(bool),
     /// The picked segment removed (Delete, or its ✕).
     Remove,
+    /// A stinger's cut point at the playhead (gap 130).
+    CutPoint,
     /// The picked segment's role chosen (none: «—»), saved at once.
     Role(Option<String>),
     /// Its note typed, and saved (Enter, or picking another segment).
     Note(text_editor::Action),
     NoteSave,
+}
+
+/// The span marked for a stinger (gap 130): the picked segment if it has
+/// an end, else from the in point to the playhead once past it; none
+/// otherwise — no span is guessed, as `over_span` does for Q.
+pub(super) fn marked_span(picked: Option<(f64, Option<f64>)>, mark_in: Option<f64>, now: f64) -> Option<(f64, f64)> {
+    match (picked, mark_in) {
+        (Some((a, Some(b))), _) if b > a => Some((a, b)),
+        (_, Some(a)) if now > a => Some((a, now)),
+        _ => None,
+    }
 }
 
 /// What of the bin player's clip Q lays over the picture (gap 4), clip
@@ -110,7 +132,7 @@ impl App {
             return Task::none();
         }
         let marks = self.sheet_marks(&path);
-        let source = |clip| Source { path: path.clone(), clip, marks, picked: None, mark_in: None, draft: None, note: text_editor::Content::new(), note_for: None };
+        let source = |clip| Source { path: path.clone(), clip, marks, picked: None, mark_in: None, draft: None, note: text_editor::Content::new(), note_for: None, cut_mark: None };
         if let Some(media) = self.library.iter().find(|m| m.input == path) {
             let clip = self.source_clip(media.clone());
             self.bin.source = Some(source(Some(clip)));
@@ -162,6 +184,16 @@ impl App {
         // A note being typed is saved before a segment's ends move.
         if matches!(msg, SourceMsg::In(true) | SourceMsg::Out(true)) {
             self.save_draft();
+        }
+        // A stinger's cut point (gap 130): set at the playhead; a new span
+        // or pick sets it again.
+        let now = self.source_playback().map(|p| p.position());
+        if let Some(s) = &mut self.bin.source {
+            match msg {
+                SourceMsg::CutPoint => s.cut_mark = now,
+                SourceMsg::In(_) | SourceMsg::Out(_) | SourceMsg::Pick(_) | SourceMsg::Remove => s.cut_mark = None,
+                _ => {}
+            }
         }
         let task = self.source_msg(msg);
         self.sync_note();
@@ -224,6 +256,7 @@ impl App {
                     p.scrub(t);
                 }
             }
+            SourceMsg::CutPoint => {}
             SourceMsg::ScrubDone => {
                 if let Some(p) = self.source_playback() {
                     p.scrub_end();
@@ -450,7 +483,14 @@ pub struct Strip {
     pub marks: Vec<(f64, Option<f64>, Color)>,
     pub picked: Option<usize>,
     pub mark_in: Option<f64>,
+    /// Stingers already saved from this file, under the bar (gap 130), and
+    /// the cut point being set.
+    pub saved: Vec<(f64, f64)>,
+    pub cut: Option<f64>,
 }
+
+/// The saved stingers' and the cut point's colour: the transitions'.
+const STINGER: Color = Color::from_rgb(0.91, 0.58, 0.29);
 
 /// The band at the strip's top where segments show and are picked.
 const BAND: f32 = 12.0;
@@ -531,8 +571,15 @@ impl canvas::Program<Message> for Strip {
         let bar = (h - band) * 0.4;
         let top = band + (h - band - bar) / 2.0;
         frame.fill(&Path::rounded_rectangle(Point::new(0.0, top), Size::new(w, bar), (bar / 2.0).into()), palette.background.strong.color);
+        // Stingers saved from this file: dim bands just under the bar.
+        for &(s, e) in &self.saved {
+            frame.fill(&Path::rectangle(Point::new(px(s), top + bar + 2.0), Size::new((px(e) - px(s)).max(2.0), 3.0)), Color { a: 0.6, ..STINGER });
+        }
         let x = px(self.at);
         frame.fill(&Path::rounded_rectangle(Point::new(0.0, top), Size::new(x.max(bar), bar), (bar / 2.0).into()), palette.primary.base.color);
+        if let Some(t) = self.cut {
+            frame.fill(&Path::rectangle(Point::new(px(t) - 1.0, band), Size::new(2.0, h - band)), STINGER);
+        }
         frame.fill(&Path::rectangle(Point::new((x - 1.0).clamp(0.0, w - 2.0), band), Size::new(2.0, h - band)), Color::WHITE);
         vec![frame.into_geometry()]
     }
@@ -544,7 +591,16 @@ impl canvas::Program<Message> for Strip {
 
 #[cfg(test)]
 mod tests {
-    use super::over_span;
+    use super::{marked_span, over_span};
+
+    #[test]
+    fn a_stingers_span_is_marked_never_guessed() {
+        assert_eq!(marked_span(Some((2.0, Some(3.0))), Some(9.0), 5.0), Some((2.0, 3.0)), "the picked segment");
+        assert_eq!(marked_span(None, Some(2.0), 3.5), Some((2.0, 3.5)), "I to the playhead");
+        assert_eq!(marked_span(None, Some(4.0), 3.5), None, "the playhead before I");
+        assert_eq!(marked_span(Some((2.0, None)), None, 5.0), None, "a point, no I");
+        assert_eq!(marked_span(None, None, 5.0), None);
+    }
 
     #[test]
     fn q_lays_the_picked_segment_else_in_to_playhead_else_a_pictures_length() {

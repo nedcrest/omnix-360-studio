@@ -33,6 +33,8 @@ pub enum StingerMsg {
     Level(f64),
     Done,
     TakeOff,
+    /// The bin's Stingers tab opened (from the panel's «Cut a new one»).
+    OpenPacks,
     /// A new stinger's name typed; the bin player's span saved under it
     /// as a stinger template, no join needed (the user, 2026-11-23: Save
     /// under Templates kept the join, an empty one, not the span).
@@ -76,10 +78,16 @@ impl App {
             // As a click on its tile: shown at the bin's side, in its player.
             StingerMsg::Chosen(Some(path)) => {
                 let open = if self.bin.view { Task::none() } else { self.update(Message::BinView(super::bin_view::BinMsg::Toggle)) };
-                return Task::batch([open, self.update(Message::BinView(super::bin_view::BinMsg::Show(path, super::bin::Kind::Clip)))]);
+                // On the Stingers tab: its player cuts stingers.
+                let tab = self.update(Message::BinView(super::bin_view::BinMsg::Tab(Some(super::bin::BinTab::Stingers))));
+                return Task::batch([open, tab, self.update(Message::BinView(super::bin_view::BinMsg::Show(path, super::bin::Kind::Clip)))]);
             }
             StingerMsg::PutOn | StingerMsg::Insert => self.stinger_from_source(matches!(msg, StingerMsg::Insert)),
             StingerMsg::Name(s) => self.stinger_name = s,
+            StingerMsg::OpenPacks => {
+                let open = if self.bin.view { Task::none() } else { self.on_bin_view(super::bin_view::BinMsg::Toggle) };
+                return Task::batch([open, self.on_bin_view(super::bin_view::BinMsg::Tab(Some(super::bin::BinTab::Stingers)))]);
+            }
             StingerMsg::SaveNew => {
                 let name = self.stinger_name.trim().to_owned();
                 let Some(s) = self.source_stinger().filter(|_| !name.is_empty()) else { return Task::none() };
@@ -130,9 +138,12 @@ impl App {
         let s = self.bin.source.as_ref()?;
         let p = &s.clip.as_ref()?.playback;
         let picked = s.picked.and_then(|i| s.marks.get(i)).map(|m| (m.start, m.end));
-        let (start, end) = super::bin_player::over_span(picked, s.mark_in, p.position(), p.media.duration);
+        let (start, end) = super::bin_player::marked_span(picked, s.mark_in, p.position())?;
         let sound = p.media.own_audio;
-        Some(Stinger { file: s.path.clone(), start, end, cut_at: first_cut_point(end - start), blend: Blend::Screen, level: 0.0, sound, muted: false })
+        // Its cut point where «◆ Cut point here» set it inside the span,
+        // else the middle.
+        let cut_at = s.cut_mark.filter(|t| (start..=end).contains(t)).map_or_else(|| first_cut_point(end - start), |t| t - start);
+        Some(Stinger { file: s.path.clone(), start, end, cut_at, blend: Blend::Screen, level: 0.0, sound, muted: false })
     }
 
     /// `stinger` on the join picked, or put in between its cuts.
@@ -184,21 +195,43 @@ impl App {
         body.push(framed("Cut a new one", self.new_stinger())).into()
     }
 
-    /// A new stinger from the bin's player: its span on the join or in
-    /// between, or saved by name for later.
+    /// The bin player's stinger tools (gap 130, `STINGER-UI.md` §4): its
+    /// span's buttons, each with its key; what it is; its name to save it
+    /// by; its two ways onto the picked join.
+    pub(super) fn stinger_tools(&self) -> Element<'_, Message> {
+        let to = |m: StingerMsg| Message::Stinger(m);
+        let src = |m: super::bin_player::SourceMsg| Message::BinPlayer(m);
+        let small = |label: &'static str, hint: &'static str, msg: Option<Message>| tip(button(text(label).size(12)).padding([3, 8]).style(button::secondary).on_press_maybe(msg), text(hint), tooltip::Position::Bottom);
+        let span = self.source_stinger();
+        let bar = row![
+            small("⇤ Start (I)", "The stinger starts here", Some(src(super::bin_player::SourceMsg::In(true)))),
+            small("End (O) ⇥", "The stinger ends here", Some(src(super::bin_player::SourceMsg::Out(true)))),
+            small("◆ Cut point here", "Where the picture under it switches from the cut before to the cut after: its brightest frame, say", span.is_some().then(|| src(super::bin_player::SourceMsg::CutPoint))),
+            small("Clear (Alt+I)", "Forget the start and the span picked", Some(src(super::bin_player::SourceMsg::In(false)))),
+        ]
+        .spacing(6)
+        .wrap();
+        let said = match &span {
+            Some(s) => format!("{:.2}–{:.2} s · {:.2} s long · cut point {:.2} s in", s.start, s.end, s.len(), s.cut_at),
+            None => "Mark its start (I) and its end (O)".to_owned(),
+        };
+        let name = iced::widget::text_input("Its name", &self.stinger_name).size(13).on_input(|s| Message::Stinger(StingerMsg::Name(s))).on_submit(to(StingerMsg::SaveNew)).width(Length::Fill);
+        let ready = span.is_some() && !self.stinger_name.trim().is_empty();
+        let save = tip(button(text("Save as a stinger").size(13)).style(button::primary).on_press_maybe(ready.then(|| to(StingerMsg::SaveNew))), text("Kept in the library: on any join, in any edit (Stingers tab, Transitions panel)"), tooltip::Position::Top);
+        let joined = span.is_some() && self.join_index().is_some();
+        let ways = put_buttons(joined.then(|| to(StingerMsg::PutOn)), joined.then(|| to(StingerMsg::Insert)));
+        let card = column![text("Stinger").size(14), bar, quiet(said), row![name, save].spacing(6), ways].spacing(8);
+        iced::widget::container(card).padding(10).width(Length::Fill).style(super::transitions_panel::frame_style).into()
+    }
+
+    /// A new stinger: cut in the bin, where its pack plays (gap 130:
+    /// cutting moved there, the panel keeps the join's own); a pack from
+    /// the stingers' folder, or any video.
     fn new_stinger(&self) -> Element<'_, Message> {
         let to = |m: StingerMsg| Message::Stinger(m);
-        let source = self.bin.source.as_ref().filter(|s| s.clip.is_some()).map(|s| s.path.file_name().unwrap_or_default().to_string_lossy().into_owned());
-        let from = match &source {
-            Some(name) => format!("From the bin's player: {name} (its picked segment, or I to its playhead)"),
-            None => "Open a video in the bin's player and mark its stinger with I and O".to_owned(),
-        };
-        let ways = put_buttons(source.is_some().then(|| to(StingerMsg::PutOn)), source.is_some().then(|| to(StingerMsg::Insert)));
-        let choose = tip(button(text("Choose a video…").size(13)).style(button::secondary).on_press(to(StingerMsg::Choose)), text("A stinger pack, from the stingers' folder"), tooltip::Position::Top);
-        let name = iced::widget::text_input("Its name", &self.stinger_name).size(13).on_input(|s| Message::Stinger(StingerMsg::Name(s))).on_submit(to(StingerMsg::SaveNew)).width(Length::Fill);
-        let ready = source.is_some() && !self.stinger_name.trim().is_empty();
-        let save = tip(button(text("Save as a stinger").size(13)).style(button::secondary).on_press_maybe(ready.then(|| to(StingerMsg::SaveNew))), text("The span as a stinger template, no join needed: then under «Put a saved one» on any join, in any edit"), tooltip::Position::Top);
-        column![quiet(from), ways, row![name, save].spacing(6), choose].spacing(8).into()
+        let open = tip(button(text("Open the stinger packs").size(13)).style(button::secondary).on_press(to(StingerMsg::OpenPacks)), text("The bin's Stingers tab: open a pack, mark a stinger in its player, save it or put it here"), tooltip::Position::Top);
+        let choose = tip(button(text("Choose a video…").size(13)).style(button::secondary).on_press(to(StingerMsg::Choose)), text("Any video, cut into a stinger the same way"), tooltip::Position::Top);
+        row![open, choose].spacing(6).wrap().into()
     }
 
     /// The saved stingers, each a card: its name and length, its two ways.

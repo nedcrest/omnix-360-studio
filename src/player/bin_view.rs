@@ -509,17 +509,26 @@ impl App {
                 col = col.push(container(iced::widget::shader(picture).width(w).height(h)).center_x(Length::Fill));
                 let source = self.bin.source.as_ref();
                 let marks: &[crate::notes::Segment] = source.map_or(&[], |s| &s.marks);
+                // Cutting stingers (gap 130): those saved from this file
+                // shown under the bar, the cut point being set on it.
+                let cutting = self.cutting_stingers(&p.path);
+                let saved: Vec<(f64, f64)> = if cutting { self.stinger_templates.iter().filter(|(_, s)| s.file == p.path).map(|(_, s)| (s.start, s.end)).collect() } else { Vec::new() };
                 let strip = super::bin_player::Strip {
                     at,
                     length,
                     marks: marks.iter().map(|m| (m.start, m.end, self.role_colour(m.role.as_deref()))).collect(),
                     picked: source.and_then(|s| s.picked),
                     mark_in: source.and_then(|s| s.mark_in),
+                    cut: source.and_then(|s| s.cut_mark).filter(|_| cutting),
+                    saved,
                 };
-                col = col.push(iced::widget::canvas(strip).width(Length::Fill).height(if marks.is_empty() { 18 } else { 30 }));
+                col = col.push(iced::widget::canvas(strip).width(Length::Fill).height(if marks.is_empty() { 22 } else { 34 }));
                 col = col.push(text(format!("{} / {}", dailix_sheet::clock(at, 1), dailix_sheet::clock(length, 1))).size(12).style(text::secondary));
-                // The picked segment: its role, span and the sheet's note.
-                if let Some(m) = source.and_then(|s| s.picked.and_then(|i| s.marks.get(i))) {
+                // A stinger's tools, or the picked segment: its role, span
+                // and the sheet's note.
+                if cutting {
+                    col = col.push(self.stinger_tools());
+                } else if let Some(m) = source.and_then(|s| s.picked.and_then(|i| s.marks.get(i))) {
                     col = col.push(self.segment_rows(source, m));
                 }
             }
@@ -540,6 +549,12 @@ impl App {
         let about = self.bin.about.as_ref().filter(|(path, _)| *path == p.path).and_then(|(_, f)| f.as_ref());
         col = col.push(super::info::file_rows(about, 96.0));
         container(scrollable(col.padding(12))).height(Length::Fill).style(container::rounded_box).into()
+    }
+
+    /// Whether the bin player cuts stingers from `path`: a pack, or any
+    /// video opened on the Stingers tab.
+    pub(super) fn cutting_stingers(&self, path: &Path) -> bool {
+        super::bin_player::is_pack(path) || self.bin.tab == Some(super::bin::BinTab::Stingers)
     }
 
     /// The side's play button: the bin player's for a clip, the preview's

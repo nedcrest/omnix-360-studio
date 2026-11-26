@@ -157,7 +157,25 @@ pub fn duck(line: &[VolumeKey], speech: &[(f64, f64)], depth: f64) -> Vec<Volume
     // Points closer than a hundredth of a second are one (as `volume_key_at`
     // has it): a bend on an existing point doesn't make a second.
     times.dedup_by(|a, b| (*a - *b).abs() < 0.01);
-    times.into_iter().map(|t| VolumeKey { t, volume: volume_at(line, t) + at(&bends, t), curve: 0.0 }).collect()
+    let mut out: Vec<VolumeKey> = times.into_iter().map(|t| VolumeKey { t, volume: volume_at(line, t) + at(&bends, t), curve: 0.0 }).collect();
+    keep_bends(&mut out, line, &bends);
+    out
+}
+
+/// The bends of `line` carried onto `out` (the same line with the duck
+/// added or taken out) where a stretch of it is still whole and the duck
+/// is the same at both its ends: a bend far from any speech stays
+/// (audit 2026-11-23: every point was rebuilt straight, −11.25 dB at
+/// 2 s became −6.00). A stretch the duck ramps across stays straight.
+fn keep_bends(out: &mut [VolumeKey], line: &[VolumeKey], bends: &[(f64, f64)]) {
+    let near = |a: f64, b: f64| (a - b).abs() < 0.01;
+    for w in 0..out.len().saturating_sub(1) {
+        let (a, b) = (out[w].t, out[w + 1].t);
+        let whole = line.windows(2).find(|l| near(l[0].t, a) && near(l[1].t, b));
+        if let Some(l) = whole.filter(|_| (at(bends, a) - at(bends, b)).abs() < 1e-9) {
+            out[w].curve = l[0].curve;
+        }
+    }
 }
 
 /// The line `duck` made from `before`'s, with that duck taken out: each
@@ -167,6 +185,7 @@ pub fn duck(line: &[VolumeKey], speech: &[(f64, f64)], depth: f64) -> Vec<Volume
 pub fn unduck(line: &[VolumeKey], before: &crate::project::Ducked) -> Vec<VolumeKey> {
     let bends = bends(&before.speech, before.depth);
     let mut keys: Vec<VolumeKey> = line.iter().map(|k| VolumeKey { t: k.t, volume: k.volume - at(&bends, k.t), curve: 0.0 }).collect();
+    keep_bends(&mut keys, line, &bends);
     let mut i = 0;
     while i < keys.len() {
         let bend = bends.iter().any(|b| (b.0 - keys[i].t).abs() < 0.01);
@@ -270,6 +289,16 @@ mod tests {
         assert!((volume_at(&close, 6.2) + 10.0).abs() < 1e-9);
         // No speech, no change.
         assert_eq!(duck(&line, &[], 12.0), line.to_vec());
+    }
+
+    #[test]
+    fn a_bend_far_from_speech_stays_through_a_duck_and_back() {
+        // −12 → 0 dB bent over 0..4 s, then 0 dB to 20 s; speech at 12 s.
+        let line = [VolumeKey { t: 0.0, volume: -12.0, curve: 1.0 }, VolumeKey { t: 4.0, volume: 0.0, curve: 0.0 }, VolumeKey { t: 20.0, volume: 0.0, curve: 0.0 }];
+        let ducked = duck(&line, &[(12.0, 14.0)], 10.0);
+        assert!((volume_at(&ducked, 2.0) - volume_at(&line, 2.0)).abs() < 1e-9, "{} was {}", volume_at(&ducked, 2.0), volume_at(&line, 2.0));
+        let back = unduck(&ducked, &crate::project::Ducked { speech: vec![(12.0, 14.0)], depth: 10.0 });
+        assert_eq!(back, line.to_vec(), "and back exactly");
     }
 
     #[test]

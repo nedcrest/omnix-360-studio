@@ -115,6 +115,32 @@ pub(crate) fn save_png(path: &Path, f: &stitch::Frame) -> Result<()> {
     image::save_buffer(path, &f.rgb, f.width as u32, f.height as u32, image::ColorType::Rgb8).with_context(|| format!("writing {}", path.display()))
 }
 
+/// Each path given that is a file, and every .OSV in the folders given (and
+/// the folders inside), in name order.
+pub(crate) fn osv_under(paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
+    fn walk(path: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
+        if path.is_dir() {
+            let mut inside: Vec<_> = std::fs::read_dir(path).with_context(|| format!("reading {}", path.display()))?.flatten().map(|e| e.path()).collect();
+            inside.sort();
+            for p in inside {
+                if p.is_dir() || p.extension().is_some_and(|e| e.eq_ignore_ascii_case("osv")) {
+                    walk(&p, out)?;
+                }
+            }
+        } else if path.exists() {
+            out.push(path.to_owned());
+        } else {
+            bail!("{} does not exist", path.display());
+        }
+        Ok(())
+    }
+    let mut clips = Vec::new();
+    for p in paths {
+        walk(p, &mut clips)?;
+    }
+    Ok(clips)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -162,30 +188,4 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(left.is_empty(), "{left:?}");
     }
-}
-
-/// Each path given that is a file, and every .OSV in the folders given (and
-/// the folders inside), in name order.
-pub(crate) fn osv_under(paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
-    fn walk(path: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
-        if path.is_dir() {
-            let mut inside: Vec<_> = std::fs::read_dir(path).with_context(|| format!("reading {}", path.display()))?.flatten().map(|e| e.path()).collect();
-            inside.sort();
-            for p in inside {
-                if p.is_dir() || p.extension().is_some_and(|e| e.eq_ignore_ascii_case("osv")) {
-                    walk(&p, out)?;
-                }
-            }
-        } else if path.exists() {
-            out.push(path.to_owned());
-        } else {
-            bail!("{} does not exist", path.display());
-        }
-        Ok(())
-    }
-    let mut clips = Vec::new();
-    for p in paths {
-        walk(p, &mut clips)?;
-    }
-    Ok(clips)
 }

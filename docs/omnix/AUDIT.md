@@ -1,5 +1,66 @@
 # Audits — the lists to work off
 
+## Small audit of 2026-11-26 (stinger mute, saved stingers, transitions picked on their lane, outside material's new layout, licences filled in, video quality)
+
+Two reviews: Omnix `bb7991d..0c881da`, Dailix `3fa0afb..b53d6d9`.
+`cargo test --workspace` passes in both; clippy is clean in every file
+touched (Omnix's 21 old warnings are all in untouched files; Dailix
+none). Each bug below failed a scratch test in a throwaway worktree.
+
+The 2026-11-23 list is being worked off at the same time: split copying
+a stinger (`1db7f11`), a stinger left on the first cut (`1a5aaac`), its
+sound before 0 s (`9f69ee8`), «A speed point here» (`44b7556`), a point
+on a bent line (`501c37e`).
+
+Bugs — fix now:
+- «Remove this transition» deletes the clips picked beside it
+  (`Message::RemoveTransition`, player/cuts.rs:174): `delete_selected`
+  calls `delete_picked` before the Ctrl-picked `also` is cleared. Pick
+  cuts A and C, right-click the stinger on join 1, Remove: C is deleted,
+  the stinger stays. Clear `also` there; a test.
+- `fetch::set_terms` can empty `LICENSES.md` and return Ok (fetch.rs:232,
+  `unwrap_or_default`): a file not ending in a newline glues the new row
+  onto its last line, and a file name with `|` is written as `/` and no
+  longer matches. Start a new line, compare names as `cell()` writes
+  them, an error instead of `""`.
+- `set_terms` in a folder without `LICENSES.md` writes a bare row, no
+  heading or table header (`note_licences` writes them): one helper in
+  the core for both.
+- `with_terms` edits the first line for a file, but `stinger::licence_of`
+  and `fetch::shelves` read the last (`rev().find`): with two lines (a
+  link fetched again) the licence saved in the window is never read
+  back. One `licences::line_for` in the core, used by all.
+- A template saved from a muted join keeps `muted: true`
+  (`Template::of_join` clones the stinger): it goes onto other joins
+  muted. Clear it in `of_join`.
+
+Plausible, not run:
+- Two link lookups answered out of order: A's late result replaces B's
+  in `Outside::qualities`, B's list is lost and not looked up again.
+  Ignore results for a link no longer typed.
+- `App::stinger_templates` is read at start and after the window's own
+  save or remove: one saved by `omnix stinger save` (or Dailix, gap 128)
+  shows after a restart.
+- «Save as a stinger» replaces a template of the same name without
+  asking, even one that isn't a stinger, and runs ffprobe twice on the
+  window's thread.
+
+Core API gaps — when a feature needs them:
+- The height is dropped for kinds without a quality in the window
+  (`Outside::request`), not the core: `dailix fetch --height` on a
+  picture gives yt-dlp a video format. Filter in `Request`/`ytdlp_args`.
+- `set_terms` writes through its own `.tmp` and rename; Omnix's
+  `fsutil::replace_file` is `pub(crate)`. One shared helper; a fetch
+  appending meanwhile would be lost by the read-modify-write.
+
+Refactors — when the file is next touched:
+- The js-runtime list `["deno", "node", "bun"]` is written twice in
+  fetch.rs (`heights`, `fetch`).
+- Mute/Unmute's label and button are built twice (`stinger_menu` in
+  sound_ui.rs, `stinger_settings`).
+- Dailix's empty right pane says «Pick a file to play it and note its
+  licence»: help text in the window; a hover hint or nothing.
+
 ## Small audit of 2026-11-23 (stingers and the layers, white noise, speed points, bent volume lines)
 
 Two reviews: Omnix since `e861ec0` (to `cc396a0`), Dailix since

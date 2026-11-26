@@ -492,24 +492,7 @@ impl App {
     /// Info reads of it.
     fn side_pane<'a>(&'a self, p: &'a super::bin::Preview) -> Element<'a, Message> {
         let name = p.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let playing = p.player.is_some();
-        let play: Element<'a, Message> = match p.kind {
-            Kind::Picture => space().into(),
-            Kind::Clip => {
-                let playing = self.source_playing();
-                let ready = self.bin.source.as_ref().is_some_and(|s| s.path == p.path && s.clip.is_some());
-                tip(
-                    button(text(if playing { "⏸" } else { "▶" }).size(14)).padding([2, 10]).on_press_maybe(ready.then_some(Message::BinPlayer(super::bin_player::SourceMsg::Toggle))),
-                    text(if playing { "Pause (Space)" } else { "Play (Space)" }),
-                    tooltip::Position::Bottom,
-                )
-            }
-            Kind::Sound(_) => tip(
-                button(text(if playing { "■" } else { "▶" }).size(14)).padding([2, 10]).on_press(if playing { Message::BinStop } else { Message::BinPreview(p.path.clone(), p.kind) }),
-                text(if playing { "Stop" } else { "Play" }),
-                tooltip::Position::Bottom,
-            ),
-        };
+        let play = self.side_play(p);
         let mut col = column![text(name).size(15), row![play, space().width(Length::Fill), super::bin::add_buttons(&p.path, p.kind)].align_y(Alignment::Center)].spacing(8);
         // The pictures take at most half the view's height, however wide
         // the side is dragged: past that they stop growing, and Info stays
@@ -537,45 +520,7 @@ impl App {
                 col = col.push(text(format!("{} / {}", dailix_sheet::clock(at, 1), dailix_sheet::clock(length, 1))).size(12).style(text::secondary));
                 // The picked segment: its role, span and the sheet's note.
                 if let Some(m) = source.and_then(|s| s.picked.and_then(|i| s.marks.get(i))) {
-                    let span = match m.end {
-                        Some(e) => format!("{} – {}", dailix_sheet::clock(m.start, 1), dailix_sheet::clock(e, 1)),
-                        None => dailix_sheet::clock(m.start, 1),
-                    };
-                    // Its role and note, as the contact sheet sets them.
-                    let none = crate::notes::Role { key: String::new(), name: "—".to_owned(), rgb: dailix_sheet::NO_ROLE_RGB };
-                    let choices: Vec<crate::notes::Role> = std::iter::once(none.clone()).chain(self.bin.roles.iter().cloned()).collect();
-                    let current = m.role.as_ref().and_then(|r| choices.iter().find(|c| &c.key == r).cloned()).unwrap_or(none);
-                    let role = iced::widget::pick_list(choices, Some(current), |r: crate::notes::Role| Message::BinPlayer(super::bin_player::SourceMsg::Role((!r.key.is_empty()).then_some(r.key))))
-                        .text_size(13)
-                        .placeholder("role…");
-                    // It wraps, so a long note reads whole; Enter saves it.
-                    let note: Element<'_, Message> = match source {
-                        Some(s) => iced::widget::text_editor(&s.note)
-                            .placeholder("what happens here")
-                            .size(13)
-                            .wrapping(text::Wrapping::WordOrGlyph)
-                            .on_action(|a| Message::BinPlayer(super::bin_player::SourceMsg::Note(a)))
-                            .key_binding(|press| match press.key.as_ref() {
-                                iced::keyboard::Key::Named(iced::keyboard::key::Named::Enter) => Some(iced::widget::text_editor::Binding::Custom(Message::BinPlayer(super::bin_player::SourceMsg::NoteSave))),
-                                _ => iced::widget::text_editor::Binding::from_key_press(press),
-                            })
-                            .into(),
-                        None => space().into(),
-                    };
-                    let colour = self.role_colour(m.role.as_deref());
-                    let remove = tip(
-                        button(text("✕").size(13)).padding([2, 8]).style(button::danger).on_press(Message::BinPlayer(super::bin_player::SourceMsg::Remove)),
-                        text("Delete this segment (Delete)"),
-                        tooltip::Position::Bottom,
-                    );
-                    col = col.push(row![
-                        container(space()).width(4).height(28).style(move |_| container::background(colour)),
-                        text(span).size(13),
-                        role,
-                        space().width(Length::Fill),
-                        remove,
-                    ].spacing(8).align_y(Alignment::Center));
-                    col = col.push(note);
+                    col = col.push(self.segment_rows(source, m));
                 }
             }
             // Till the player's first frame: the tile's picture.
@@ -595,6 +540,75 @@ impl App {
         let about = self.bin.about.as_ref().filter(|(path, _)| *path == p.path).and_then(|(_, f)| f.as_ref());
         col = col.push(super::info::file_rows(about, 96.0));
         container(scrollable(col.padding(12))).height(Length::Fill).style(container::rounded_box).into()
+    }
+
+    /// The side's play button: the bin player's for a clip, the preview's
+    /// for a sound, none for a picture.
+    fn side_play<'a>(&'a self, p: &'a super::bin::Preview) -> Element<'a, Message> {
+        let playing = p.player.is_some();
+        match p.kind {
+            Kind::Picture => space().into(),
+            Kind::Clip => {
+                let playing = self.source_playing();
+                let ready = self.bin.source.as_ref().is_some_and(|s| s.path == p.path && s.clip.is_some());
+                tip(
+                    button(text(if playing { "⏸" } else { "▶" }).size(14)).padding([2, 10]).on_press_maybe(ready.then_some(Message::BinPlayer(super::bin_player::SourceMsg::Toggle))),
+                    text(if playing { "Pause (Space)" } else { "Play (Space)" }),
+                    tooltip::Position::Bottom,
+                )
+            }
+            Kind::Sound(_) => tip(
+                button(text(if playing { "■" } else { "▶" }).size(14)).padding([2, 10]).on_press(if playing { Message::BinStop } else { Message::BinPreview(p.path.clone(), p.kind) }),
+                text(if playing { "Stop" } else { "Play" }),
+                tooltip::Position::Bottom,
+            ),
+        }
+    }
+
+    /// The picked segment's rows: its span, role and ✕, and its note.
+    fn segment_rows<'a>(&'a self, source: Option<&'a super::bin_player::Source>, m: &'a crate::notes::Segment) -> Element<'a, Message> {
+        let span = match m.end {
+            Some(e) => format!("{} – {}", dailix_sheet::clock(m.start, 1), dailix_sheet::clock(e, 1)),
+            None => dailix_sheet::clock(m.start, 1),
+        };
+        // Its role and note, as the contact sheet sets them.
+        let none = crate::notes::Role { key: String::new(), name: "—".to_owned(), rgb: dailix_sheet::NO_ROLE_RGB };
+        let choices: Vec<crate::notes::Role> = std::iter::once(none.clone()).chain(self.bin.roles.iter().cloned()).collect();
+        let current = m.role.as_ref().and_then(|r| choices.iter().find(|c| &c.key == r).cloned()).unwrap_or(none);
+        let role = iced::widget::pick_list(choices, Some(current), |r: crate::notes::Role| Message::BinPlayer(super::bin_player::SourceMsg::Role((!r.key.is_empty()).then_some(r.key))))
+            .text_size(13)
+            .placeholder("role…");
+        // It wraps, so a long note reads whole; Enter saves it.
+        let note: Element<'_, Message> = match source {
+            Some(s) => iced::widget::text_editor(&s.note)
+                .placeholder("what happens here")
+                .size(13)
+                .wrapping(text::Wrapping::WordOrGlyph)
+                .on_action(|a| Message::BinPlayer(super::bin_player::SourceMsg::Note(a)))
+                .key_binding(|press| match press.key.as_ref() {
+                    iced::keyboard::Key::Named(iced::keyboard::key::Named::Enter) => Some(iced::widget::text_editor::Binding::Custom(Message::BinPlayer(super::bin_player::SourceMsg::NoteSave))),
+                    _ => iced::widget::text_editor::Binding::from_key_press(press),
+                })
+                .into(),
+            None => space().into(),
+        };
+        let colour = self.role_colour(m.role.as_deref());
+        let remove = tip(
+            button(text("✕").size(13)).padding([2, 8]).style(button::danger).on_press(Message::BinPlayer(super::bin_player::SourceMsg::Remove)),
+            text("Delete this segment (Delete)"),
+            tooltip::Position::Bottom,
+        );
+        column![row![
+            container(space()).width(4).height(28).style(move |_| container::background(colour)),
+            text(span).size(13),
+            role,
+            space().width(Length::Fill),
+            remove,
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center), note]
+        .spacing(8)
+        .into()
     }
 
     /// The clips loaded that the folder's scan doesn't list: a project's

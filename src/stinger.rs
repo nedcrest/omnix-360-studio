@@ -12,6 +12,10 @@ use std::path::PathBuf;
 
 pub use crate::layers::Blend;
 
+/// A stinger's least length: a frame at 25 fps, so it shows at least one
+/// (audit 2026-11-23: a nanosecond one was taken and never seen).
+pub const SHORTEST: f64 = 0.04;
+
 /// A stinger on a join: a span of a video file, where in it the edit
 /// switches, how it's blended and how loud its sound is.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -69,6 +73,9 @@ impl Stinger {
         let finite = [self.start, self.end, self.cut_at, self.level].iter().all(|v| v.is_finite());
         if !finite || self.start < 0.0 || self.end <= self.start {
             return Err(format!("a stinger's span {:.2}-{:.2} s isn't one", self.start, self.end));
+        }
+        if self.len() < SHORTEST {
+            return Err(format!("its {:.3} s is shorter than a frame", self.len()));
         }
         if !(0.0..=self.len()).contains(&self.cut_at) {
             return Err(format!("its cut point {:.2} s is outside its {:.2} s", self.cut_at, self.len()));
@@ -186,6 +193,8 @@ mod tests {
             Stinger { file: "ride.OSV".into(), ..leak() },
             Stinger { file: "logo.png".into(), ..leak() },
             Stinger { start: f64::NAN, ..leak() },
+            // A nanosecond: never a frame shown (audit 2026-11-23).
+            Stinger { end: 10.000_000_001, cut_at: 0.0, ..leak() },
         ];
         for s in bad {
             assert!(s.check().is_err(), "{s:?}");

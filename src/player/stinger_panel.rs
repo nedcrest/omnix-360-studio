@@ -260,7 +260,7 @@ pub(super) fn mute_label(muted: bool) -> &'static str {
 /// «Put on this join» / «Put in here» didn't say what each did): over
 /// the join as its transition, or into the edit between the two cuts.
 /// The same pair for a new one and a saved one.
-fn put_buttons<'a>(over: Option<Message>, insert: Option<Message>) -> Element<'a, Message> {
+pub(super) fn put_buttons<'a>(over: Option<Message>, insert: Option<Message>) -> Element<'a, Message> {
     let way = |label: &'static str, msg: Option<Message>| button(text(label).size(13)).width(Length::Fill).style(button::secondary).on_press_maybe(msg);
     column![way("As the join's transition — the edit keeps its length", over), way("Insert into the edit — it grows by the stinger", insert)].spacing(4).into()
 }

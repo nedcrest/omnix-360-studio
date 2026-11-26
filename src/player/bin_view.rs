@@ -37,6 +37,8 @@ pub enum BinMsg {
     Tile(f32),
     /// Every day's clips shown, or only the edit's days'.
     AllDays,
+    /// A tab chosen (none: every section), its stinger packs read again.
+    Tab(Option<super::bin::BinTab>),
     /// The trip's part shown alone (gap 117), or every clip.
     Part(Option<String>),
     /// A heading's files folded away, or shown again.
@@ -170,6 +172,15 @@ impl App {
                 }
             }
             BinMsg::AllDays => self.bin.all_days = !self.bin.all_days,
+            BinMsg::Tab(tab) => {
+                self.bin.tab = tab;
+                if tab == Some(super::bin::BinTab::Stingers) {
+                    // Packs fetched meanwhile (Dailix) and saved stingers show.
+                    self.bin.packs = super::bin::stinger_packs();
+                    self.reread_templates();
+                    return self.read_bin_meta();
+                }
+            }
             BinMsg::Part(part) => self.bin.part = part,
             BinMsg::Fold(heading) => {
                 if !self.bin.folded.remove(&heading) {
@@ -399,11 +410,13 @@ impl App {
         }
         let head = head.push(space().width(Length::Fill)).push(self.part_picker()).push(self.days_toggle()).push(size).push(refresh).push(close);
         let mut body = column![].spacing(10);
-        match &self.bin.read {
-            None => body = body.push(text("Save the project to see its folder here.").size(13).style(text::secondary)),
-            // Every section, an empty one too: its «+» is where to add.
-            Some((sections, _)) => {
-                for &(title, kind, _) in &super::bin::SECTIONS {
+        match (&self.bin.read, self.bin.tab) {
+            (_, Some(super::bin::BinTab::Stingers)) => body = body.push(self.stingers_tab()),
+            (None, _) => body = body.push(text("Save the project to see its folder here.").size(13).style(text::secondary)),
+            // Every section of the tab, an empty one too: its «+» is where
+            // to add.
+            (Some((sections, _)), tab) => {
+                for &(title, kind, _) in super::bin::SECTIONS.iter().filter(|(t, ..)| tab.is_none_or(|tab| tab.shows(t))) {
                     // Its own files and each subfolder's (a day's), the «+» on
                     // the first; an empty section still shows, for its «+».
                     // A part shown: its clips from every day, the days
@@ -423,7 +436,7 @@ impl App {
             }
         }
         let loaded = self.loaded_outside();
-        if !loaded.is_empty() {
+        if !loaded.is_empty() && self.bin.tab.is_none_or(|t| t == super::bin::BinTab::Footage) {
             body = body.push(rule::horizontal(1)).push(self.section_tiles("Loaded clips", "Loaded clips".to_owned(), Kind::Clip, &loaded, false));
         }
         let tiles = scrollable(body.padding([0, 14])).width(Length::Fill).height(Length::Fill);
@@ -439,7 +452,33 @@ impl App {
                 row![tiles, grip, container(self.side_pane(p)).width(side).height(Length::Fill)].into()
             }
         };
-        column![container(head).padding([10, 14]), below].into()
+        column![container(head).padding([10, 14]), container(self.bin_tabs()).padding([0, 14]), below].into()
+    }
+
+    /// The tabs over the tiles: All, then each kind (one lit).
+    fn bin_tabs(&self) -> Element<'_, Message> {
+        use super::bin::BinTab;
+        let tab = |label: &'static str, t: Option<BinTab>| -> Element<'_, Message> {
+            button(text(label).size(13)).padding([4, 12]).style(if self.bin.tab == t { button::primary } else { button::text }).on_press(Message::BinView(BinMsg::Tab(t))).into()
+        };
+        row(std::iter::once(tab("All", None)).chain(BinTab::ALL.map(|t| tab(t.name(), Some(t))))).spacing(4).into()
+    }
+
+    /// The Stingers tab: every pack in the shared folder as tiles (a click
+    /// opens it in the bin's player, to cut), then the saved stingers,
+    /// each with its pack and the two ways onto the picked join.
+    fn stingers_tab(&self) -> Element<'_, Message> {
+        let packs = self.section_tiles("Stinger packs", "Stinger packs".to_owned(), Kind::Clip, &self.bin.packs, false);
+        let to = |m: super::stinger_panel::StingerMsg| Message::Stinger(m);
+        let joined = self.join_index().is_some();
+        let rows = self.stinger_templates.iter().enumerate().map(|(k, (name, s))| -> Element<'_, Message> {
+            let pack = s.file.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let ways = super::stinger_panel::put_buttons(joined.then(|| to(super::stinger_panel::StingerMsg::Saved(k, false))), joined.then(|| to(super::stinger_panel::StingerMsg::Saved(k, true))));
+            row![column![text(format!("✦ {name}")).size(14), text(format!("{:.2} s · {pack} {:.2}–{:.2} s", s.len(), s.start, s.end)).size(12).style(text::secondary)].width(Length::FillPortion(2)), container(ways).width(Length::FillPortion(3))].spacing(12).align_y(Alignment::Center).into()
+        });
+        let saved = column![text(format!("Saved stingers · {}", self.stinger_templates.len())).size(15)].extend(rows).spacing(8);
+        let saved = if joined { saved } else { saved.push(text("Pick a join (the Transitions lane, or T) to put one on it").size(12).style(text::secondary)) };
+        column![packs, rule::horizontal(1), saved].spacing(12).into()
     }
 
     /// The right side's width in a view `width` wide: as dragged, but

@@ -76,6 +76,49 @@ pub(super) const SECTIONS: [(&str, Kind, &[&str]); 6] = [
     ("Pictures", Kind::Picture, &[dailix_sheet::layout::PICTURES, dailix_sheet::layout::OLD_PICTURES]),
 ];
 
+/// The bin view's tabs (gap 130, `STINGER-UI.md` §5): every section at
+/// once (none), or one kind of thing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BinTab {
+    Footage,
+    Sound,
+    Pictures,
+    Stingers,
+}
+
+impl BinTab {
+    pub const ALL: [BinTab; 4] = [BinTab::Footage, BinTab::Sound, BinTab::Pictures, BinTab::Stingers];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            BinTab::Footage => "Footage",
+            BinTab::Sound => "Sound & music",
+            BinTab::Pictures => "Pictures",
+            BinTab::Stingers => "Stingers",
+        }
+    }
+
+    /// Whether section `title` (`SECTIONS`) shows on this tab; the
+    /// Stingers tab has none of them, its packs and saved stingers only.
+    pub fn shows(self, title: &str) -> bool {
+        match self {
+            BinTab::Footage => matches!(title, "Footage" | "External video"),
+            BinTab::Sound => matches!(title, "Music" | "Voice-over" | "Sound effects"),
+            BinTab::Pictures => title == "Pictures",
+            BinTab::Stingers => false,
+        }
+    }
+}
+
+/// The stinger packs: the videos in the stingers' folder every trip
+/// shares (`stinger::packs`), by name.
+pub fn stinger_packs() -> Vec<PathBuf> {
+    let Some(dir) = crate::stinger::packs() else { return Vec::new() };
+    let mut packs: Vec<PathBuf> = std::fs::read_dir(dir).map_or_else(|_| Vec::new(), |r| r.flatten().map(|e| e.path()).filter(|p| p.is_file() && dailix_sheet::footage::is_video(p)).collect());
+    packs.sort();
+    packs
+}
+
 pub(super) const CLIP_EXT: &[&str] = dailix_sheet::footage::VIDEO_EXT;
 pub(super) const SOUND_EXT: &[&str] = dailix_sheet::footage::SOUND_EXT;
 pub(super) const PICTURE_EXT: &[&str] = dailix_sheet::footage::PICTURE_EXT;
@@ -196,6 +239,10 @@ pub struct Bin {
     /// The headings folded to their line (user, 2026-11-05: a project's
     /// every day in the bin is a long list); none at first.
     pub folded: std::collections::HashSet<String>,
+    /// The tab shown (none: every section), and the stinger packs as last
+    /// read (with the folder).
+    pub tab: Option<BinTab>,
+    pub packs: Vec<PathBuf>,
     /// The clip in the bin view's own player (`bin_player.rs`).
     pub source: Option<super::bin_player::Source>,
     /// Loaded clips from outside the folder taken out of the bin's list
@@ -383,6 +430,7 @@ impl App {
     /// pictures and lengths not read yet, a few files per thread.
     pub(super) fn rescan_bin(&mut self) -> Task<Message> {
         self.bin.read = self.project_root().map(|r| (scan(&r), r));
+        self.bin.packs = stinger_packs();
         self.bin.sheet = self.bin.read.as_ref().and_then(|(_, r)| crate::notes::Sheet::of(r));
         self.bin.roles = self.bin.sheet.as_ref().map_or_else(crate::notes::Sheet::default_roles, crate::notes::Sheet::roles);
         self.bin.marking = self.bin.sheet.as_ref().and_then(crate::notes::Sheet::marking);
@@ -397,7 +445,7 @@ impl App {
     /// the clips loaded from outside it (an archive's), a few per thread.
     pub(super) fn read_bin_meta(&mut self) -> Task<Message> {
         let mut todo: Vec<(PathBuf, Kind)> = self.bin.read.iter().flat_map(|(sections, _)| sections.iter().flat_map(|s| s.files.iter().map(move |f| (f.clone(), s.kind)))).collect();
-        todo.extend(self.loaded_outside().into_iter().map(|f| (f, Kind::Clip)));
+        todo.extend(self.loaded_outside().into_iter().chain(self.bin.packs.iter().cloned()).map(|f| (f, Kind::Clip)));
         todo.retain(|(f, _)| !self.bin.meta.contains_key(f));
         for (f, _) in &todo {
             self.bin.meta.insert(f.clone(), Meta::default());
@@ -719,6 +767,15 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Gap 130: each section shows on one tab, the Stingers tab on none.
+    #[test]
+    fn every_section_has_its_tab() {
+        for (title, ..) in SECTIONS {
+            assert_eq!(BinTab::ALL.iter().filter(|t| t.shows(title)).count(), 1, "{title}");
+        }
+        assert!(SECTIONS.iter().all(|(t, ..)| !BinTab::Stingers.shows(t)));
+    }
 
     #[test]
     fn a_picture_from_outside_goes_into_the_projects_pictures() {

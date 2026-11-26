@@ -1377,7 +1377,12 @@ impl Project {
             .filter(|p| p.stinger.sound && !p.stinger.muted)
             .map(|p| {
                 let s = &p.stinger;
-                let clip = MusicClip { input: s.file.clone(), at: p.span().0, start: s.start, end: s.end, gain: s.level, ..Default::default() };
+                // Before the film's start (its cut trimmed shorter than the
+                // cut point since): its head left out, never a negative
+                // delay ffmpeg refuses (audit 2026-11-23).
+                let at = p.span().0;
+                let start = (s.start - at.min(0.0)).min(s.end);
+                let clip = MusicClip { input: s.file.clone(), at: at.max(0.0), start, end: s.end, gain: s.level, ..Default::default() };
                 Music { clips: vec![clip], ..Default::default() }
             })
             .collect()

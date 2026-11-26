@@ -1065,6 +1065,13 @@ mod tests {
         let tracks = e.derived_tracks();
         let c = &tracks.last().unwrap().clips[0];
         assert_eq!((c.input.to_str().unwrap(), c.at, c.start, c.end, c.gain), ("leaks.mp4", 3.2, 10.0, 12.0, -6.0));
+        // Its first cut trimmed shorter than its cut point: its sound
+        // starts at 0 s, its head left out (a negative delay failed the
+        // export, audit 2026-11-23).
+        e.cuts[0].start = 3.6;
+        let c = e.derived_tracks().last().unwrap().clips[0].clone();
+        assert!(c.at == 0.0 && (c.start - 10.4).abs() < 1e-9, "{} {}", c.at, c.start);
+        e.cuts[0].start = 0.0;
         let quiet = |e: &Edit| e.derived_tracks().iter().all(|t| t.clips.iter().all(|c| c.input.to_str() != Some("leaks.mp4")));
         e.apply(&put(Some(Stinger { sound: false, ..leak.clone() }))).unwrap();
         assert!(quiet(&e));

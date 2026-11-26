@@ -170,9 +170,31 @@ pub fn fits(before: f64, after: f64, cut_at: f64, len: f64) -> Result<(), String
     Ok(())
 }
 
+/// The cut point a stinger `len` long with cut point `cut_at` gets on a
+/// join between cuts `before` and `after` seconds long: its own when it
+/// fits (`fits`), else moved the least way that does — a stinger is
+/// refused only when it's longer than both cuts (gap 130: the user's
+/// 1.44 s pack refused on a 0.62 s cut it fitted after a nudge).
+pub fn fitted(before: f64, after: f64, cut_at: f64, len: f64) -> Result<f64, String> {
+    if len > before + after + 1e-6 {
+        return Err(format!("its {len:.2} s is longer than the two cuts beside the join ({before:.2} s and {after:.2} s)"));
+    }
+    Ok(cut_at.clamp((len - after).max(0.0), before.min(len)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cut_point_that_doesnt_fit_moves_the_least_way_that_does() {
+        // 1.44 s, its cut point in the middle, over a 0.62 s cut: moved to 0.62.
+        assert_eq!(fitted(0.62, 5.0, 0.72, 1.44), Ok(0.62));
+        // The cut after too short: moved later.
+        assert!((fitted(5.0, 0.5, 0.72, 1.44).unwrap() - 0.94).abs() < 1e-9);
+        assert_eq!(fitted(5.0, 5.0, 0.72, 1.44), Ok(0.72), "fits: kept");
+        assert!(fitted(0.62, 0.5, 0.72, 1.44).is_err(), "longer than both");
+    }
 
     fn leak() -> Stinger {
         Stinger { file: "leaks.mp4".into(), start: 10.0, end: 12.0, cut_at: 0.8, blend: Blend::Screen, level: -6.0, sound: true, muted: false }

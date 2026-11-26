@@ -491,9 +491,11 @@ fn set_stinger(p: &mut Project, cut: Id, stinger: Option<&crate::stinger::Stinge
     if p.cuts[i].crossfade > 0.0 || p.cuts[i].transition.is_some() {
         return Err(OpError::Invalid(format!("cut #{cut}'s join has an overlap or a look: a stinger goes on a plain join")));
     }
-    crate::stinger::fits(p.cuts[i - 1].edit_len(), p.cuts[i].edit_len(), s.cut_at, s.len()).map_err(OpError::Invalid)?;
-    p.cuts[i].stinger = Some(s.clone());
-    said(format!("cut #{cut}: stinger {} {:.2}-{:.2} s on its join, cut point at {:.2} s", s.file.file_name().unwrap_or_default().to_string_lossy(), s.start, s.end, s.cut_at))
+    // A cut point that doesn't fit moves to one that does, and says so.
+    let cut_at = crate::stinger::fitted(p.cuts[i - 1].edit_len(), p.cuts[i].edit_len(), s.cut_at, s.len()).map_err(OpError::Invalid)?;
+    let moved = if (cut_at - s.cut_at).abs() > 1e-9 { format!(" (moved from {:.2} s to fit)", s.cut_at) } else { String::new() };
+    p.cuts[i].stinger = Some(crate::stinger::Stinger { cut_at, ..s.clone() });
+    said(format!("cut #{cut}: stinger {} {:.2}-{:.2} s on its join, cut point at {cut_at:.2} s{moved}", s.file.file_name().unwrap_or_default().to_string_lossy(), s.start, s.end))
 }
 
 /// A look on cut `cut`'s start or end.
@@ -1086,8 +1088,11 @@ mod tests {
         e.apply(&Op::Cut(CutOp::Crossfade { cut: b, seconds: 1.0 })).unwrap();
         assert!(e.apply(&put(Some(leak.clone()))).is_err(), "not on an overlap");
         e.apply(&Op::Cut(CutOp::Crossfade { cut: b, seconds: 0.0 })).unwrap();
-        // Longer than a cut beside it: refused.
-        assert!(e.apply(&put(Some(Stinger { end: 16.0, ..leak.clone() }))).is_err());
+        assert!(e.apply(&put(Some(Stinger { end: 19.0, ..leak.clone() }))).is_err(), "longer than both cuts");
+        // Longer than one: its cut point moved to fit (gap 130), and said.
+        let out = e.apply(&put(Some(Stinger { end: 16.0, cut_at: 0.5, ..leak.clone() }))).unwrap();
+        assert!((e.cuts[1].stinger.as_ref().unwrap().cut_at - 2.0).abs() < 1e-9 && format!("{out:?}").contains("moved from 0.50 s to fit"), "{out:?}");
+        e.apply(&put(None)).unwrap();
         // Put in between them instead: a cut of its own, the edit 2 s longer.
         let before = e.duration();
         let made = e.apply(&Op::Cut(CutOp::InsertStinger { at: 3.9, stinger: leak.clone() })).unwrap().made.unwrap();

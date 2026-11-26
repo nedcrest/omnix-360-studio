@@ -138,8 +138,13 @@ impl App {
     /// `stinger` on the join picked, or put in between its cuts.
     fn put_stinger(&mut self, stinger: Stinger, insert: bool) {
         let Some(i) = self.join_index() else { return };
+        let wanted = stinger.cut_at;
         let op = if insert { CutOp::InsertStinger { at: crate::project::offsets(&self.edit.cuts)[i], stinger } } else { CutOp::Stinger { cut: self.edit.cuts[i].id, stinger: Some(stinger) } };
         self.op(Op::Cut(op));
+        // Its cut point moved to fit (gap 130): said, not silent.
+        if let Some(at) = self.edit.cuts.get(i).and_then(|c| c.stinger.as_ref()).map(|s| s.cut_at).filter(|at| !insert && (at - wanted).abs() > 1e-9) {
+            self.save_status = Some(format!("Cut point moved from {wanted:.2} s to {at:.2} s so it fits the cuts beside the join"));
+        }
     }
 
     /// The join's stinger with one setting changed, inside a drag's step.
@@ -258,6 +263,13 @@ mod tests {
         assert_eq!(app.edit.cuts.len(), 3, "in between, a cut of its own");
         assert!((app.edit.duration() - before - 0.8).abs() < 1e-9, "the edit grows by it");
         let _ = app.update(Message::Stinger(StingerMsg::Saved(7, false)));
+        // Longer than the cut before at its cut point: moved to fit, said.
+        assert!(app.edit.undo() && app.edit.cuts.len() == 2);
+        app.stinger_templates[0].1.cut_at = 0.7;
+        app.edit.cuts[0].end = 0.5;
+        let _ = app.update(Message::Stinger(StingerMsg::Saved(0, false)));
+        assert!(app.edit.cuts[1].stinger.as_ref().is_some_and(|s| (s.cut_at - 0.5).abs() < 1e-9));
+        assert!(app.save_status.as_deref().is_some_and(|s| s.contains("moved from 0.70 s to 0.50 s")), "{:?}", app.save_status);
     }
 
     /// The user (2026-11-26): a stinger on the lane couldn't be picked

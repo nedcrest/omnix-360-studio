@@ -774,9 +774,11 @@ mod tests {
         let mut e = Edit { project: Project { cuts: vec![cut("a", 0.0, 4.0), cut("b", 0.0, 4.0), cut("c", 0.0, 4.0)], ..Default::default() }, ..Default::default() };
         e.cuts[1].crossfade = 1.0;
         e.cuts[2].crossfade = 1.0;
-        // The first cut has nothing before it: its crossfade goes.
+        e.cuts[1].stinger = Some(crate::stinger::Stinger { file: "leaks.mp4".into(), start: 0.0, end: 1.0, cut_at: 0.5, blend: Default::default(), level: 0.0, sound: true, muted: false });
+        // The first cut has nothing before it: its crossfade and its
+        // stinger go.
         e.remove(0);
-        assert_eq!((e.cuts[0].crossfade, e.cuts[1].crossfade), (0.0, 1.0));
+        assert_eq!((e.cuts[0].crossfade, e.cuts[1].crossfade, e.cuts[0].stinger.is_some()), (0.0, 1.0, false));
         // A short cut put before c: c's crossfade can't be longer than it.
         e.insert_cut(1, cut("x", 0.0, 0.5));
         assert!(e.cuts[2].crossfade <= 0.5 && e.cuts[2].crossfade >= 0.0, "{}", e.cuts[2].crossfade);

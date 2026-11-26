@@ -1249,10 +1249,15 @@ pub fn max_crossfade(cuts: &[Cut], i: usize) -> f64 {
 }
 
 /// Keeps every crossfade within `max_crossfade` after cuts were trimmed,
-/// moved or deleted.
+/// moved or deleted; the first cut, with no join before it, keeps no
+/// stinger (audit 2026-11-23: one left there was never shown or heard,
+/// came back when the cut moved again, and `describe` still listed it).
 pub fn settle_crossfades(cuts: &mut [Cut]) {
     for i in 0..cuts.len() {
         cuts[i].crossfade = cuts[i].crossfade.clamp(0.0, max_crossfade(cuts, i).max(0.0));
+    }
+    if let Some(first) = cuts.first_mut() {
+        first.stinger = None;
     }
 }
 

@@ -1575,7 +1575,9 @@ stinger's fields; a stinger's name and settings belong where it's cut,
 not in the Transitions tab. TIMELINE-UX patterns 3 (every drag has a
 button or a key) and 4 (tools follow the selection) apply.
 
-Proposed (to be agreed before building):
+Agreed with the user 2026-11-26; the research and the details are in
+`STINGER-UI.md` (how Resolve, FCP, Premiere, Kdenlive, CapCut and OBS
+do it). Step 1 done (`e891bd1`). The steps:
 1. **The lane**: a click selects a zone (framed), Delete removes it
    (stinger, overlap or edge look), one undo step; a right-click menu on
    any zone: remove, mute (stinger), save as a template.

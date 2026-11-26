@@ -1577,7 +1577,8 @@ button or a key) and 4 (tools follow the selection) apply.
 
 Agreed with the user 2026-11-26; the research and the details are in
 `STINGER-UI.md` (how Resolve, FCP, Premiere, Kdenlive, CapCut and OBS
-do it). Step 1 done (`e891bd1`). The steps:
+do it). **All five built 2026-11-27, waiting for the user's check**
+(commits in `STINGER-UI.md`). The steps:
 1. **The lane**: a click selects a zone (framed), Delete removes it
    (stinger, overlap or edge look), one undo step; a right-click menu on
    any zone: remove, mute (stinger), save as a template.

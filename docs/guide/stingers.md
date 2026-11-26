@@ -29,41 +29,61 @@ on its **Stingers** tab, with the trip's edit to try it on.
 
 ![Omnix: the pack in the bin's player, the Transitions panel's Stingers tab beside it.](img/omnix-cut-stingers.png)
 
-## Cut one and put it on a join
+## Cut stingers from a pack (the bin)
 
-1. In the bin's player, mark the stinger: **I** at its start, **O** at
-   its end (or pick a segment on its strip).
-2. Pick the join: select it on the **Transitions** lane, or use
-   **◀ Previous** and **Next ▶** at the top of the panel.
-3. Select **As the join's transition — the edit keeps its length**. To
-   have it between the two clips instead, the edit growing by it,
-   select **Insert into the edit — it grows by the stinger**.
+1. Open the bin (**Shift+B**) on its **Stingers** tab: every pack in
+   the shared folder, then the stingers already saved. Select a pack:
+   it opens in the bin's player. (From the Transitions panel, **Open the
+   stinger packs** does the same; **Choose a video…** cuts one from any
+   video.)
+2. In the player's **Stinger** frame, mark it: **⇤ Start (I)** at its
+   start, play or drag to its end, **End (O) ⇥**. Under them it says
+   the span, its length and its cut point.
+3. Move the player to its brightest frame and select **◆ Cut point
+   here**: the moment the picture under it switches from the cut before
+   to the cut after. Without it, the cut point is the middle.
+4. Type its name and select **Save as a stinger**. It's kept for every
+   join of every edit, and shows on the pack's strip as an orange band
+   under the bar.
+
+**Clear (Alt+I)** forgets the start and the span. Stingers saved from
+the pack are listed on the Stingers tab with their pack and span.
+
+## Put one on a join
+
+1. Pick the join: select it on the **Transitions** lane, or use
+   **◀ Previous** and **Next ▶** at the top of the Transitions panel.
+2. From a saved stinger (the bin's Stingers tab, or **Put a saved one**
+   in the panel's **Stingers** tab), or straight from the span in the
+   bin's player:
+   - **As the join's transition — the edit keeps its length**: over the
+     join;
+   - **Insert into the edit — it grows by the stinger**: between the
+     two clips.
+
+If the cut point doesn't fit the cut before or after the join, it's
+moved to where it fits, and a line says so; a stinger longer than both
+cuts is refused.
 
 On the join it shows as a striped zone on the Transitions lane, its
-cut point a white line, its name where it fits.
+cut point a white line, its name where it fits. Select it to frame it;
+**Del** takes it off; a right-click offers **Remove** and **Mute**.
 
 ![The Transitions lane: «✦ test-flash», striped, over the road→shore join.](img/omnix-stinger-lane.png)
 
-4. Set it in the **Stingers** tab:
-   - **Cut point**: drag it, or select **At the player's playhead** with
-     the bin's player on its brightest frame.
-   - **Blend**: **screen** for packs shot on black (light leaks,
-     flashes), **black clear** to let dark parts through, **normal** for
-     a file with its own transparency.
-   - **Its sound**: its level; a pack with no sound says so. **Mute
-     this transition's sound** quiets it on this join only (also by a
-     right-click on it in the Transitions lane).
-   - **Take it off** removes it.
+3. Set it in the panel's **Stingers** tab:
+   - **On this join**: its **Cut point** (drag it, or **At the player's
+     playhead** with the bin's player on its pack), its **Blend**
+     (**screen** for packs shot on black, **black clear** to let dark
+     parts through, **normal** for a file with its own transparency),
+     **Take it off**.
+   - **Its sound**: its level, and **Mute this transition's sound** on
+     this join only.
 
 ![The Stingers tab: ✦ test-flash, 2.00 s, its cut point at 1.00 s, the blends.](img/omnix-stinger-tab.png)
 
-5. To keep it for other joins and edits, type a name under
-   **Templates** and select **Save**. Its licence line goes with it.
-   On any join it is listed under **Saved stingers**, with the same two
-   buttons: over the join, or into the edit.
-   Or, without putting it on a join first, type its name beside **Save
-   as a stinger** under «A new one»: the bin player's span is saved as
-   it is.
+A stinger put on a join is a copy: removing its template asks whether
+to take it off the joins it's on too.
 
 A titles and pictures lane stays over a stinger; a stinger lies right
 over the picture.

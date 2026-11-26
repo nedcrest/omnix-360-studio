@@ -206,10 +206,17 @@ track above the cut, with a blend mode.
 
 ## The order (gap 130)
 
-1. The lane: pick, frame, Del, right-click Remove / Mute. **Done.**
-2. A cut point that doesn't fit moves to fit, said in a line.
-3. The Stingers tab in frames: «On this join» with an Audio frame, and
-   «Put a saved one» as cards; asking on a template's removal.
-4. The bin's view switch and its Stingers tab.
+All built 2026-11-27, waiting for the user's check:
+1. The lane: pick, frame, Del, right-click Remove / Mute (`e891bd1`).
+2. A cut point that doesn't fit moves to fit, said in a line
+   (`bfb976d`).
+3. The Stingers tab in frames: «On this join», «Its sound», «Put a
+   saved one» as cards, «Cut a new one» opening the bin; asking on a
+   template's removal (`9c61fbf`).
+4. The bin's tabs and its Stingers tab (`c206e61`).
 5. The bin player's stinger mode: buttons, readout, the span's frame,
-   saved stingers on the bar.
+   saved stingers on the bar (`bf307ae`).
+
+Not yet: a stinger's cut point dragged on its lane zone (§1), a band on
+the strip clicked to change that stinger (§4), hover previews in the
+library (§5), OBS's audio fade styles (§3).

@@ -271,8 +271,11 @@ mod tests {
         app.edit.cuts[1].stinger = Some(crate::stinger::Stinger { file: "nowhere/pack.mp4".into(), start: 1.0, end: 1.8, cut_at: 0.4, blend: crate::layers::Blend::Screen, level: 0.0, sound: true, muted: false });
         let _ = app.update(Message::TransitionZone(1, None));
         assert_eq!((app.selection, app.transitions_tab), (Selection::join_at(&app.edit, 1), super::super::transitions_panel::Kind::Stingers));
+        // With cuts Ctrl-picked before: they stay.
+        let (a, b) = (app.edit.cuts[0].id, app.edit.cuts[1].id);
+        (app.picked_with, app.also) = (Selection::Cut(a), vec![b]);
         let _ = app.update(Message::RemoveTransition(app.selection));
-        assert!(app.edit.cuts[1].stinger.is_none() && app.toast.is_some());
+        assert!(app.edit.cuts[1].stinger.is_none() && app.toast.is_some() && app.edit.cuts.len() == 2);
         assert!(app.edit.undo() && app.edit.cuts[1].stinger.is_some());
     }
 

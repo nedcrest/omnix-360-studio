@@ -173,6 +173,9 @@ impl App {
             Message::DeleteCut => return self.delete_selected(),
             Message::RemoveTransition(sel) => {
                 self.selection = sel;
+                // The cuts Ctrl-picked before stay out of it (audit
+                // 2026-11-26: they were deleted, the stinger kept).
+                self.settle_picked();
                 return self.delete_selected();
             }
             Message::SelectAtPlayhead => {

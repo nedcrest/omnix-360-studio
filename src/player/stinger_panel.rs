@@ -284,6 +284,15 @@ impl App {
         let list = iced::widget::container(iced::widget::scrollable(column(shown.into_iter().map(line)).spacing(2))).max_height(most);
         let k = picked.and_then(|p| self.stinger_templates.iter().position(|(n, _)| n == p));
         let ways = put_buttons(k.map(|k| to(StingerMsg::Saved(k, false))), k.map(|k| to(StingerMsg::Saved(k, true))));
+        // The picked one out of the library (asked first, with the joins
+        // it's on): its own place to go, the general Templates section
+        // no longer lists stingers (the user, 2026-11-27).
+        let remove = tip(
+            button(text("Remove from the library…").size(12)).style(super::transitions_panel::action).on_press_maybe(picked.map(|p| Message::Template(super::transition_templates::TemplateMsg::Remove(p.to_owned())))),
+            text("The saved stinger picked above; joins it's on keep their copy unless you say"),
+            tooltip::Position::Top,
+        );
+        let ways = column![ways, remove].spacing(4);
         let mut col = column![].spacing(8);
         if self.transitions_wide {
             col = col.push(self.pack_tabs());

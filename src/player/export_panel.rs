@@ -101,6 +101,11 @@ impl App {
         ]
         .spacing(14)
         .padding(12);
+        // Its progress here too, under the button it was started with.
+        let body = match self.export_progress(Length::Fill) {
+            Some(progress) => body.push(progress),
+            None => body,
+        };
         container(scrollable(body)).width(WIDTH).height(Length::Fill).into()
     }
 }

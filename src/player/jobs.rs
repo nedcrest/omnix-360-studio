@@ -193,6 +193,23 @@ impl App {
         Some((median, dir(area.x as f64 + area.width as f64 / 2.0, area.y as f64 + area.height as f64 / 2.0)))
     }
 
+    /// A running export's progress, its bar `length` long, and its stop:
+    /// the top bar's and the Export panel's alike (the user, 2026-11-27:
+    /// seen only at the top, it was missed).
+    pub(super) fn export_progress(&self, length: Length) -> Option<Element<'_, Message>> {
+        let (_, done) = self.exporting.as_ref()?;
+        Some(
+            row![
+                text(format!("Exporting {:.0}%", done * 100.0)),
+                progress_bar(0.0..=1.0, *done).length(length).girth(8),
+                tip(icon_button(CANCEL, Some(Message::ExportCancel)), text("Stop the export"), tooltip::Position::Bottom),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center)
+            .into(),
+        )
+    }
+
     /// The aspect and the button that opens the Export panel, or a running
     /// export's or colour track's progress.
     pub(super) fn export_controls(&self) -> Element<'_, Message> {
@@ -206,15 +223,8 @@ impl App {
             .align_y(Alignment::Center)
             .into();
         }
-        match &self.exporting {
-            Some((_, done)) => row![
-                text(format!("Exporting {:.0}%", done * 100.0)),
-                progress_bar(0.0..=1.0, *done).length(140).girth(8),
-                tip(icon_button(CANCEL, Some(Message::ExportCancel)), text("Stop the export"), tooltip::Position::Bottom),
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center)
-            .into(),
+        match self.export_progress(Length::Fixed(140.0)) {
+            Some(progress) => progress,
             None => row![
                 tip(
                     labelled("Aspect", pick_list(&Aspect::ALL[..], Some(self.aspect()), Message::Aspect)),

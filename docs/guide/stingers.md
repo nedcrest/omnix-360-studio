@@ -51,11 +51,13 @@ the pack are listed on the Stingers tab with their pack and span.
 
 ## Put one on a join
 
-1. Pick the join: select it on the **Transitions** lane, or use
-   **◀ Previous** and **Next ▶** at the top of the Transitions panel.
-2. From a saved stinger (the bin's Stingers tab, or **Put a saved one**
-   in the panel's **Stingers** tab), or straight from the span in the
-   bin's player:
+1. Pick the join: select it on the **Transitions** lane, or use **◀**
+   and **▶** at the top of the Transitions panel (**T**). **▶ Play the
+   join** beside them plays it, from a little before to a little after.
+2. Pick a saved stinger — in **Put a saved one** on the panel's
+   **Stingers** tab (a line each; past six, a search; in the panel's
+   **Extended view**, tabs by pack), or on the bin's Stingers tab — or
+   take the span straight from the bin's player, and select:
    - **As the join's transition — the edit keeps its length**: over the
      join;
    - **Insert into the edit — it grows by the stinger**: between the
@@ -77,8 +79,8 @@ cut point a white line, its name where it fits. Select it to frame it;
      (**screen** for packs shot on black, **black clear** to let dark
      parts through, **normal** for a file with its own transparency),
      **Take it off**.
-   - **Its sound**: its level, and **Mute this transition's sound** on
-     this join only.
+   - **Its sound**: **Heard on this join** switches it off here only
+     (heard wherever else it's put); its level while it's heard.
 
 ![The Stingers tab: ✦ test-flash, 2.00 s, its cut point at 1.00 s, the blends.](img/omnix-stinger-tab.png)
 

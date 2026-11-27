@@ -220,3 +220,26 @@ All built 2026-11-27, waiting for the user's check:
 Not yet: a stinger's cut point dragged on its lane zone (§1), a band on
 the strip clicked to change that stinger (§4), hover previews in the
 library (§5), OBS's audio fade styles (§3).
+
+## The panel reviewed (2026-11-27)
+
+The user asked whether the Transitions panel was overloaded, grouped
+right, easy to use, its colours and frames right. Seen in the studio,
+narrow and wide, every tab; changed (`3741087`, after `5bd434b`):
+
+- **Extended view**: the panel twice as wide; the Stingers tab in two
+  columns, the join's own at the left, the library at the right with
+  its stingers in tabs by pack.
+- **The saved stingers a short list**: a line each, picked by a click,
+  one pair of ways under it, a search past six, as tall as its lines.
+- **Play the join in the header**, beside ◀ ▶: it was at the foot of a
+  six-screen tab.
+- **One place to save a stinger**: the general Templates section is off
+  the Stingers tab and no longer lists stingers.
+- **The film's fades folded** at the foot: the film's, not the join's.
+- **Colours**: the chosen of several in the bright accent (the theme's
+  primary drew it darker than the rest: «off»), the others quiet with a
+  hairline (`transitions_panel::choice`, also the bin's tabs); actions
+  that don't apply plainly greyed; the stinger's sound a switch; ✦ the
+  lane's orange in the panel and the bin.
+- **Frames on every tab**, Overlap and Edges as the Stingers tab.

@@ -1564,6 +1564,32 @@ was filmed (its name's date, else the file's), with a sidecar; the
 originals only read. The rest of ingest (cards, phones, analysis,
 proxies) stays gap 74.
 
+### 132. Heavy joins: playback load measured, stingers cached, the frame after a join — medium (user, 2026-11-27)
+
+The user, checking a luma fade: the video stuttered, rendered badly,
+and after the join one frame from the start of the next clip showed;
+Omnix closed once. A join can now ask a lot at once: two clips decoded
+(2.7K HEVC from the Action 2), a 4K AV1 stinger (software decoding, no
+hardware path for AV1 here), its sound, and the look's shader.
+
+Checked 2026-11-27 in the studio on synthetic H.264 clips with frame
+numbers (a luma fade, the next clip starting on and off a keyframe):
+no frame from the clip's start, the frames in order (the recording's
+own jitter aside). So it needs the user's real material.
+
+To do:
+- **Measure** the load per join kind (decode time per frame for each
+  stream, the frames dropped) and show it while playing — the player
+  saying when it can't keep up, not stuttering silently.
+- **Cache stingers**: a stinger is short and played often; its span
+  decoded once into a light proxy (H.264 at the preview's size, like the
+  footage's proxies), or into frames in memory, when it's put on.
+- **The frame after a join** with the user's clips: reproduce on the
+  join he saw it on (crash.log and the edit saved), then trace the
+  hand-over (`transport::move_on`, the partner going on).
+- The crash: `~/.cache/omnix/crash.log` keeps the next one
+  (`crashlog.rs`, `5fc86a7`).
+
 ### 131. A stinger previewed on hover — small (user, 2026-11-27)
 
 In the bin (Shift+B, its Stingers tab) and in the Transitions panel's

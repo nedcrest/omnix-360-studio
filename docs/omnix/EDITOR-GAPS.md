@@ -437,8 +437,9 @@ Steps:
   in: `template::Template`) saved by name to `<config>/transitions/`
   beside the LUTs and put on any join by `CutOp::Template`, all or
   nothing; the panel's Templates section (put on, save, remove asked).
-- **25d. Stingers («перебивки», video transitions)** — postponed (user,
-  2026-11-09: "more an extra than a must"). Both modes wanted: inserted
+- **25d. Stingers («перебивки», video transitions)** — **done 2026-11-27,
+  checked by the user** (with gap 130's workflow; heavy joins left to
+  132). Was postponed (user, 2026-11-09: "more an extra than a must"). Both modes wanted: inserted
   between the cuts (the edit grows) and over the join (cinematic clips
   such as film burn or light flashes, blended). A short clip with its own
   sound, its sound on the SFX lane and linked to it; from the project's
@@ -1609,42 +1610,6 @@ a GIF; its cut point marked), gone when the pointer moves. The bin's
 tiles already show a clip's frames on a rest (`hover_frames`); the same
 for a stinger's span, and for a line of the panel's list. STINGER-UI.md
 §5 (Resolve's hover preview, Premiere 27's animated thumbnails).
-
-### 130. The stinger workflow thought through: select and delete on the lane, the bin as the cutting place, the panel in frames — large (user, 2026-11-26)
-
-The user, checking 25d (section C): a transition on the Transitions
-lane can't be selected and deleted; the Stingers tab splits «A new
-one» and «Saved stingers» illogically; templates removed still show on
-the joins they were put on (copies, by design — not said anywhere);
-the bin player has no buttons for a stinger (keys only), and a segment
-picked there shows the footage marking's role list and notes, not a
-stinger's fields; a stinger's name and settings belong where it's cut,
-not in the Transitions tab. TIMELINE-UX patterns 3 (every drag has a
-button or a key) and 4 (tools follow the selection) apply.
-
-Agreed with the user 2026-11-26; the research and the details are in
-`STINGER-UI.md` (how Resolve, FCP, Premiere, Kdenlive, CapCut and OBS
-do it). **All five built 2026-11-27, waiting for the user's check**
-(commits in `STINGER-UI.md`). The steps:
-1. **The lane**: a click selects a zone (framed), Delete removes it
-   (stinger, overlap or edge look), one undo step; a right-click menu on
-   any zone: remove, mute (stinger), save as a template.
-2. **The bin**: a view switch by its title — all as now, or by kind in
-   tabs (Footage · Sound and music · Pictures · Stingers); the Stingers
-   tab lists every pack (gap 129) and the saved stingers.
-3. **The bin player in stinger mode** (a pack, or any video with the
-   cutter switched on, gap 129): labelled buttons — Start (I), End (O),
-   Cut point here, Play the span; a segment shows a stinger's fields
-   (name, blend, level, sound, the pack's licence) and «Save as a
-   stinger», not the role list; saved stingers drawn on the pack's
-   strip, a click edits one, ✕ removes it.
-4. **The Stingers tab in frames**: «On this join» (its settings, mute,
-   take off) and «Put a saved one» (each a card with its two ways);
-   cutting moves to the bin. Removing a template asks whether to take it
-   off the joins it was put on too.
-5. A cut point that doesn't fit moves to fit instead of a refusal, said
-   in a line (the refusal only when the stinger is longer than both
-   cuts).
 
 ### 129. Stingers: every pack in the bin, templates kept in Dailix, Omnix's cutter off by default — medium (user, 2026-11-23)
 

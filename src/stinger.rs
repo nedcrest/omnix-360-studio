@@ -181,9 +181,52 @@ pub fn trimmed(s: &Stinger, before: f64, after: f64) -> Stinger {
     Stinger { start: s.start + head, end: s.end - tail, cut_at: s.cut_at - head, ..s.clone() }
 }
 
+/// Where stinger `new` goes on a join between cuts `before` and `after`
+/// seconds long, `held` the one there now: as it is when it fits or when
+/// asked to run over (`over`); the one there changed — the same span of
+/// the same file — keeps a cut point that still fits (a drag stops at the
+/// edge), and its blend, level or sound change it no further (audit
+/// 2026-11-27: muting one its cuts outgrew moved its cut point); a new
+/// one (or another span) past a cut is trimmed there, its cut point on
+/// the join; longer than both, refused (the window asks).
+pub fn place(before: f64, after: f64, new: &Stinger, held: Option<&Stinger>, over: bool) -> Result<Stinger, String> {
+    let fits_both = new.len() <= before + after + 1e-6;
+    let same_span = held.is_some_and(|h| h.file == new.file && (h.start - new.start).abs() < 1e-6 && (h.end - new.end).abs() < 1e-6);
+    if over || fits(before, after, new.cut_at, new.len()).is_ok() {
+        return Ok(new.clone());
+    }
+    if same_span {
+        let dragged = held.is_some_and(|h| (h.cut_at - new.cut_at).abs() > 1e-9);
+        let at = if dragged && fits_both { new.cut_at.clamp((new.len() - after).max(0.0), before.min(new.len())) } else { new.cut_at };
+        return Ok(Stinger { cut_at: at, ..new.clone() });
+    }
+    if fits_both {
+        return Ok(trimmed(new, before, after));
+    }
+    Err(fits(before, after, new.cut_at, new.len()).expect_err("it doesn't fit"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stinger_is_placed_by_who_changed_what() {
+        let s = Stinger { start: 10.0, end: 14.0, cut_at: 3.0, ..leak() };
+        // Its cut before trimmed to 2 s since: muted, its cut point stays.
+        let muted = Stinger { muted: true, ..s.clone() };
+        assert_eq!(place(2.0, 4.0, &muted, Some(&s), false).unwrap().cut_at, 3.0, "only the sound changed");
+        // Its cut point dragged: it stops where it still fits.
+        assert_eq!(place(2.0, 4.0, &Stinger { cut_at: 3.5, ..s.clone() }, Some(&s), false).unwrap().cut_at, 2.0);
+        // Another, longer than both, onto a join that holds one: refused
+        // (the CLI can't get past the window's question so).
+        let long = Stinger { start: 0.0, end: 30.0, cut_at: 15.0, ..leak() };
+        assert!(place(2.0, 4.0, &long, Some(&s), false).is_err());
+        assert!(place(2.0, 4.0, &long, Some(&s), true).is_ok(), "asked to run over");
+        // A new one past the cut before: trimmed, its cut point on the join.
+        let t = place(1.0, 4.0, &s, None, false).unwrap();
+        assert!((t.start - 12.0).abs() < 1e-9 && (t.cut_at - 1.0).abs() < 1e-9);
+    }
 
     #[test]
     fn a_stinger_is_trimmed_to_fit_its_cut_point_kept_on_the_join() {

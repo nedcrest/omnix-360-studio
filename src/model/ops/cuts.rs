@@ -497,20 +497,7 @@ fn set_stinger(p: &mut Project, cut: Id, stinger: Option<&crate::stinger::Stinge
         return Err(OpError::Invalid(format!("cut #{cut}'s join has an overlap or a look: a stinger goes on a plain join")));
     }
     let (before, after) = (p.cuts[i - 1].edit_len(), p.cuts[i].edit_len());
-    let fits_both = s.len() <= before + after + 1e-6;
-    let placed = match (crate::stinger::fits(before, after, s.cut_at, s.len()), p.cuts[i].stinger.is_some()) {
-        // Asked to run over, or fitting as it is: as it is.
-        _ if over => s.clone(),
-        (Ok(()), _) => s.clone(),
-        // One there being changed (its cut point dragged): the cut point
-        // stops where it still fits; one its cuts outgrew, as it is.
-        (Err(_), true) if fits_both => crate::stinger::Stinger { cut_at: s.cut_at.clamp((s.len() - after).max(0.0), before.min(s.len())), ..s.clone() },
-        (Err(_), true) => s.clone(),
-        // A new one past a cut beside it: trimmed there, its cut point on
-        // the join; longer than both, refused (the window asks).
-        (Err(_), false) if fits_both => crate::stinger::trimmed(s, before, after),
-        (Err(why), false) => return Err(OpError::Invalid(why)),
-    };
+    let placed = crate::stinger::place(before, after, s, p.cuts[i].stinger.as_ref(), over).map_err(OpError::Invalid)?;
     placed.check().map_err(OpError::Invalid)?;
     let trim = if (placed.len() - s.len()).abs() > 1e-9 { format!(" (trimmed by {:.2} s to fit)", s.len() - placed.len()) } else { String::new() };
     let said_it = format!("cut #{cut}: stinger {} {:.2}-{:.2} s on its join, cut point at {:.2} s{trim}", s.file.file_name().unwrap_or_default().to_string_lossy(), placed.start, placed.end, placed.cut_at);

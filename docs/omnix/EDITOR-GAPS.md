@@ -1564,6 +1564,16 @@ was filmed (its name's date, else the file's), with a sidecar; the
 originals only read. The rest of ingest (cards, phones, analysis,
 proxies) stays gap 74.
 
+### 133. White noise as an old TV's static — small (user, 2026-11-27)
+
+The user checked White noise (25d): it works, but he expected an old
+TV's static, not snow thickening. What makes static read as a TV's: a
+fresh grain every frame at the screen's own scale (not the picture's),
+black and white only, horizontal scanlines, a slow roll of a brighter
+band, the whole screen flickering in brightness, and a hiss that pulses
+with it. As a second look beside White noise («TV static»), or White
+noise's knob «Style: snow / TV static»; CPU and GPU alike with a test.
+
 ### 132. Heavy joins: playback load measured, stingers cached, the frame after a join — medium (user, 2026-11-27)
 
 The user, checking a luma fade: the video stuttered, rendered badly,

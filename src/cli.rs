@@ -731,6 +731,7 @@ pub(crate) fn from_explorer() -> bool {
 }
 
 pub fn main() -> Result<()> {
+    crate::crashlog::install();
     // Output piped into something that stopped reading (`| head`) is no
     // failure to report: the reader has what it wanted.
     match run() {

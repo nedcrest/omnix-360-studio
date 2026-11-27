@@ -10,6 +10,7 @@ mod blank;
 mod cache;
 mod capture;
 mod check;
+mod crashlog;
 mod dissolve;
 mod dress;
 mod dji;

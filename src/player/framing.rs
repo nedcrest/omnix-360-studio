@@ -414,6 +414,45 @@ impl App {
                     self.picking = None;
                 }
             }
+            Message::Stab(_) | Message::Projection(_) if self.on_flat() => {}
+            m @ (Message::KeyMove(..) | Message::KeyAdd | Message::KeyDelete | Message::KeyEase(_) | Message::KeyFollow(_) | Message::KeyJump(..)) => return self.on_view_keys(m),
+            m @ (Message::Look { .. } | Message::Zoom(_) | Message::Fov(_) | Message::AngleInput(..) | Message::AngleDone | Message::AngleScrubStart(_) | Message::AngleScrubDone | Message::AngleScrub(..) | Message::AngleNudge(..) | Message::AngleArrow(..)) => return self.on_angles(m),
+            Message::Stab(mode) => {
+                // The playing cut's, and the one new cuts get.
+                self.opts.stabilize = mode;
+                if let Some(cut) = self.edit.cuts.get(self.current).map(|c| c.id) {
+                    self.op(crate::model::ops::Op::Cut(crate::model::ops::cuts::CutOp::Stabilize { cut, mode: Some(mode) }));
+                }
+                self.with_playback(|p| p.media.stab.set_mode(mode));
+            }
+            Message::Projection(p) => {
+                let look = self.free_look();
+                look.projection = p;
+                look.reset();
+            }
+            Message::Source(s) => {
+                let size = match s {
+                    Source::Proxy => None,
+                    Source::Osv(size) => Some(size),
+                };
+                self.opts.osv_size = size;
+                self.with_playback(|p| p.set_osv_size(size));
+            }
+            Message::RollingShutter(on) => self.rolling_shutter = on,
+            Message::FullOnPause(on) => {
+                self.full_on_pause = on;
+                self.with_playback(|p| p.set_full_on_pause(on));
+            }
+            Message::ResetView => self.free_look().reset(),
+            _ => {}
+        }
+        Task::none()
+    }
+
+    /// The view's keyframes: added, deleted, eased, following, jumped to,
+    /// moved.
+    fn on_view_keys(&mut self, message: Message) -> Task<Message> {
+        match message {
             Message::KeyMove(i, k, _) if self.edit.cuts.get(i).is_none_or(|c| k >= c.keyframes.len()) => {}
             Message::KeyAdd => self.key_view(),
             Message::KeyDelete => {
@@ -427,7 +466,7 @@ impl App {
                     self.follow = true;
                 }
             }
-            Message::KeyFollow(_) | Message::Stab(_) | Message::Projection(_) if self.on_flat() => {}
+            Message::KeyFollow(_) if self.on_flat() => {}
             Message::KeyFollow(aiming) => {
                 let (Some(k), Some((_, t))) = (self.current_key(), self.playing_cut()) else { return Task::none() };
                 if Aiming::of(&self.edit.cuts[self.current].keyframes[k].follow) == aiming {
@@ -460,6 +499,15 @@ impl App {
                 let t = self.edit.cuts[i].keyframes[k].t;
                 self.scrub_to(i, t);
             }
+            _ => {}
+        }
+        Task::none()
+    }
+
+    /// The view's angles: looked around by hand, zoomed, typed, dragged,
+    /// nudged; ← → between joins while not framing.
+    fn on_angles(&mut self, message: Message) -> Task<Message> {
+        match message {
             Message::Look { yaw, pitch, roll } => {
                 let look = self.free_look();
                 look.yaw += yaw.to_degrees();
@@ -478,33 +526,6 @@ impl App {
             // Editing: no field being typed in, ↑ ↓ go to the joins (gap 55).
             Message::AngleArrow(None, dir) if !self.framing => return self.go_to_join(-dir),
             Message::AngleArrow(None, dir) => self.free_look().pitch += 5.0 * dir,
-            Message::Stab(mode) => {
-                // The playing cut's, and the one new cuts get.
-                self.opts.stabilize = mode;
-                if let Some(cut) = self.edit.cuts.get(self.current).map(|c| c.id) {
-                    self.op(crate::model::ops::Op::Cut(crate::model::ops::cuts::CutOp::Stabilize { cut, mode: Some(mode) }));
-                }
-                self.with_playback(|p| p.media.stab.set_mode(mode));
-            }
-            Message::Projection(p) => {
-                let look = self.free_look();
-                look.projection = p;
-                look.reset();
-            }
-            Message::Source(s) => {
-                let size = match s {
-                    Source::Proxy => None,
-                    Source::Osv(size) => Some(size),
-                };
-                self.opts.osv_size = size;
-                self.with_playback(|p| p.set_osv_size(size));
-            }
-            Message::RollingShutter(on) => self.rolling_shutter = on,
-            Message::FullOnPause(on) => {
-                self.full_on_pause = on;
-                self.with_playback(|p| p.set_full_on_pause(on));
-            }
-            Message::ResetView => self.free_look().reset(),
             _ => {}
         }
         Task::none()

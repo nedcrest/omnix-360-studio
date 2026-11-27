@@ -91,6 +91,8 @@ pub struct Settings {
     pub effects_folded: Vec<String>,
     /// The Effects panel wide, its groups framed side by side (gap 98).
     pub effects_wide: bool,
+    /// The Transitions panel wide, in two columns (gap 130).
+    pub transitions_wide: bool,
     /// The projects place, chosen in Omnix; none: Dailix's.
     pub projects: Option<PathBuf>,
     /// The edits opened or saved last, the latest first (`RECENT` at most).
@@ -164,6 +166,7 @@ impl Default for Settings {
             fold_text_motion: true,
             effects_folded: Vec::new(),
             effects_wide: false,
+            transitions_wide: false,
             projects: None,
             recent: Vec::new(),
             browse: false,

@@ -35,6 +35,13 @@ pub enum StingerMsg {
     TakeOff,
     /// The bin's Stingers tab opened (from the panel's «Cut a new one»).
     OpenPacks,
+    /// The saved stingers' list narrowed by what's typed; one picked in it.
+    Filter(String),
+    Pick(String),
+    /// The Transitions panel in two columns, or narrow (gap 130).
+    Wide(bool),
+    /// The saved stingers of one pack shown (its name), or all.
+    Pack(Option<String>),
     /// A new stinger's name typed; the bin player's span saved under it
     /// as a stinger template, no join needed (the user, 2026-11-23: Save
     /// under Templates kept the join, an empty one, not the span).
@@ -84,6 +91,10 @@ impl App {
             }
             StingerMsg::PutOn | StingerMsg::Insert => self.stinger_from_source(matches!(msg, StingerMsg::Insert)),
             StingerMsg::Name(s) => self.stinger_name = s,
+            StingerMsg::Filter(s) => self.stinger_filter = s,
+            StingerMsg::Pick(name) => self.stinger_pick = Some(name),
+            StingerMsg::Wide(on) => self.transitions_wide = on,
+            StingerMsg::Pack(p) => self.stinger_pack = p,
             StingerMsg::OpenPacks => {
                 let open = if self.bin.view { Task::none() } else { self.on_bin_view(super::bin_view::BinMsg::Toggle) };
                 return Task::batch([open, self.on_bin_view(super::bin_view::BinMsg::Tab(Some(super::bin::BinTab::Stingers)))]);
@@ -181,18 +192,34 @@ impl App {
 
     /// The tab's body for join `i`, in frames (gap 130, `STINGER-UI.md`
     /// §2): the join's own stinger, its sound, the saved ones to put on,
-    /// a new one cut from the bin's player.
+    /// a new one cut from the bin's player. Wide, the join's at the left,
+    /// the library at the right.
     pub(super) fn stingers_body(&self, i: usize) -> Element<'_, Message> {
         use super::transitions_panel::{framed, note};
-        let mut body = column![].spacing(12);
+        let mut join = column![].spacing(12);
         match &self.edit.cuts[i].stinger {
-            Some(s) => body = body.push(framed("On this join", self.stinger_settings(s))).push(framed("Its sound", self.stinger_sound(s))),
-            None => body = body.push(framed("On this join", note("None: put a saved one on below, or cut a new one."))),
+            Some(s) => join = join.push(framed("On this join", self.stinger_settings(s))).push(framed("Its sound", self.stinger_sound(s))),
+            None => join = join.push(framed("On this join", note("None: put a saved one on, or cut a new one."))),
         }
-        if !self.stinger_templates.is_empty() {
-            body = body.push(framed("Put a saved one", self.saved_stingers()));
+        let saved = (!self.stinger_templates.is_empty()).then(|| framed("Put a saved one", self.saved_stingers()));
+        let new = framed("Cut a new one", self.new_stinger());
+        if self.transitions_wide {
+            let library = column![].push(saved).push(new).spacing(12);
+            return row![join.width(Length::FillPortion(1)), library.width(Length::FillPortion(1))].spacing(12).into();
         }
-        body.push(framed("Cut a new one", self.new_stinger())).into()
+        join.push(saved).push(new).into()
+    }
+
+    /// The packs the saved stingers come from, as tabs: All, then each.
+    fn pack_tabs(&self) -> Element<'_, Message> {
+        let mut packs: Vec<String> = self.stinger_templates.iter().map(|(_, s)| pack_of(s)).collect();
+        packs.sort();
+        packs.dedup();
+        let tab = |label: String, p: Option<String>| -> Element<'_, Message> {
+            let on = self.stinger_pack == p;
+            button(text(label).size(12)).padding([3, 8]).style(if on { button::primary } else { button::text }).on_press(Message::Stinger(StingerMsg::Pack(p))).into()
+        };
+        row(std::iter::once(tab("All".to_owned(), None)).chain(packs.into_iter().map(|p| tab(p.clone(), Some(p))))).spacing(4).wrap().into()
     }
 
     /// The bin player's stinger tools (gap 130, `STINGER-UI.md` §4): its
@@ -234,14 +261,34 @@ impl App {
         row![open, choose].spacing(6).wrap().into()
     }
 
-    /// The saved stingers, each a card: its name and length, its two ways.
+    /// The saved stingers as a list of one line each — name, length,
+    /// pack — narrowed by a search once there are more than a few, kept
+    /// to its own height; a click picks one, and the one pair of ways
+    /// under it puts the picked one on (the user, 2026-11-27: with 20 or
+    /// 30, a card each with two buttons was an endless column).
     fn saved_stingers(&self) -> Element<'_, Message> {
         let to = |m: StingerMsg| Message::Stinger(m);
-        let card = |k: usize, name: &str, s: &Stinger| -> Element<'_, Message> {
-            let head = text(format!("✦ {name}  ·  {:.1} s", s.len())).size(13);
-            iced::widget::container(column![head, put_buttons(Some(to(StingerMsg::Saved(k, false))), Some(to(StingerMsg::Saved(k, true))))].spacing(4)).padding(6).width(Length::Fill).style(super::transitions_panel::frame_style).into()
+        // Wide, the packs are tabs over the list (the user, 2026-11-27:
+        // related things grouped); narrow, the search alone.
+        let pack = self.stinger_pack.as_deref().filter(|_| self.transitions_wide);
+        let shown: Vec<_> = visible_stingers(&self.stinger_templates, &self.stinger_filter).into_iter().filter(|(_, _, s)| pack.is_none_or(|p| pack_of(s) == p)).collect();
+        let picked = self.stinger_pick.as_deref();
+        let line = |(_, name, s): (usize, &'_ str, &'_ Stinger)| -> Element<'_, Message> {
+            let pack = s.file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            let body = row![text(format!("✦ {name}")).size(13).width(Length::Fill), text(format!("{:.1} s", s.len())).size(12), text(pack).size(11).style(text::secondary).width(Length::FillPortion(1))].spacing(8).align_y(iced::Alignment::Center);
+            button(body).padding([4, 6]).width(Length::Fill).style(if picked == Some(name) { button::secondary } else { button::text }).on_press(to(StingerMsg::Pick(name.to_owned()))).into()
         };
-        column(self.stinger_templates.iter().enumerate().map(|(k, (name, s))| card(k, name, s))).spacing(6).into()
+        let list = iced::widget::scrollable(column(shown.into_iter().map(line)).spacing(2)).height(Length::Fixed(if self.transitions_wide { 420.0 } else { 220.0 }));
+        let k = picked.and_then(|p| self.stinger_templates.iter().position(|(n, _)| n == p));
+        let ways = put_buttons(k.map(|k| to(StingerMsg::Saved(k, false))), k.map(|k| to(StingerMsg::Saved(k, true))));
+        let mut col = column![].spacing(8);
+        if self.transitions_wide {
+            col = col.push(self.pack_tabs());
+        }
+        if self.stinger_templates.len() > 6 {
+            col = col.push(iced::widget::text_input("Find by name or pack", &self.stinger_filter).size(13).on_input(|s| Message::Stinger(StingerMsg::Filter(s))));
+        }
+        col.push(list).push(ways).into()
     }
 
     /// The join's stinger: its file and span, its cut point, its blend;
@@ -281,6 +328,25 @@ impl App {
         .spacing(6)
         .into()
     }
+}
+
+/// A stinger's pack, as its tab names it: its file's name without ending.
+pub fn pack_of(s: &Stinger) -> String {
+    s.file.file_stem().unwrap_or_default().to_string_lossy().into_owned()
+}
+
+/// The saved stingers whose name or pack has `filter` in it (any case),
+/// by name, with their place in `all`.
+pub fn visible_stingers<'a>(all: &'a [(String, Stinger)], filter: &str) -> Vec<(usize, &'a str, &'a Stinger)> {
+    let want = filter.trim().to_lowercase();
+    let mut shown: Vec<(usize, &str, &Stinger)> = all
+        .iter()
+        .enumerate()
+        .filter(|(_, (name, s))| want.is_empty() || name.to_lowercase().contains(&want) || s.file.to_string_lossy().to_lowercase().contains(&want))
+        .map(|(k, (name, s))| (k, name.as_str(), s))
+        .collect();
+    shown.sort_by_key(|a| a.1.to_lowercase());
+    shown
 }
 
 /// «Mute this transition's sound», or «Unmute» when it is: the panel's
@@ -364,6 +430,20 @@ mod tests {
         let _ = app.update(Message::Stinger(StingerMsg::Mute(1, true)));
         assert!(app.edit.cuts[1].stinger.as_ref().is_some_and(|s| s.muted) && app.sound_menu.is_none());
         assert!(app.edit.undo() && !app.edit.cuts[1].stinger.as_ref().unwrap().muted);
+    }
+
+    /// The user (2026-11-27): 20 or 30 saved stingers stay findable —
+    /// by name or pack, in order; a pack is its file's name.
+    #[test]
+    fn saved_stingers_are_found_by_name_or_pack() {
+        let st = |file: &str| crate::stinger::Stinger { file: file.into(), start: 0.0, end: 1.0, cut_at: 0.5, blend: Default::default(), level: 0.0, sound: true, muted: false };
+        let all = vec![("Warm leak".to_owned(), st("/p/leaks-4k.mp4")), ("burn".to_owned(), st("/p/film.mp4")), ("Amber".to_owned(), st("/p/leaks-4k.mp4"))];
+        let names = |f: &str| super::visible_stingers(&all, f).into_iter().map(|(_, n, _)| n.to_owned()).collect::<Vec<_>>();
+        assert_eq!(names(""), ["Amber", "burn", "Warm leak"], "by name, any case");
+        assert_eq!(names("LEAKS"), ["Amber", "Warm leak"], "by its pack");
+        assert_eq!(names("warm"), ["Warm leak"]);
+        assert_eq!(super::visible_stingers(&all, "burn")[0].0, 1, "its place in the list");
+        assert_eq!(super::pack_of(&all[0].1), "leaks-4k");
     }
 
     #[test]

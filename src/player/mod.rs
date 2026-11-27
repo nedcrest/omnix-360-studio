@@ -936,6 +936,14 @@ struct App {
     effects_folded: Vec<String>,
     /// The Effects panel's extended view (gap 98).
     effects_wide: bool,
+    /// The Transitions panel's extended view: two columns (gap 130).
+    transitions_wide: bool,
+    /// The saved stingers' list: what's typed to narrow it, the one picked
+    /// (its template's name) that the two ways put on.
+    stinger_filter: String,
+    stinger_pick: Option<String>,
+    /// The pack tab of that list in the wide panel (none: all).
+    stinger_pack: Option<String>,
     /// The scopes' feed, read by the Effects panel (gap 69).
     scope: gpu::Scope,
     /// The cut being measured for auto colour (gap 89), its id.
@@ -1156,6 +1164,10 @@ impl App {
             last_overlap: crate::transition::Look::WhipPan,
             effects_folded: saved.effects_folded.clone(),
             effects_wide: saved.effects_wide,
+            transitions_wide: saved.transitions_wide,
+            stinger_filter: String::new(),
+            stinger_pick: None,
+            stinger_pack: None,
             scope: Default::default(),
             active_lanes: [0; 2],
             auto_measuring: None,
@@ -1232,6 +1244,7 @@ impl App {
             fold_text_motion: self.folds.text_motion,
             effects_folded: self.effects_folded.clone(),
             effects_wide: self.effects_wide,
+            transitions_wide: self.transitions_wide,
             projects: self.projects.clone(),
             recent: self.recent.clone(),
             browse: self.browse,

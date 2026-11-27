@@ -15,6 +15,8 @@ use iced::widget::{button, column, container, row, rule, scrollable, slider, tex
 use iced::{Alignment, Element, Length, Task};
 
 const WIDTH: f32 = 300.0;
+/// Its width in the extended view: two columns of the narrow one's.
+const WIDE: f32 = 2.0 * WIDTH + 36.0;
 /// The settings panel beside it.
 const KNOBS_WIDTH: f32 = 220.0;
 /// Playing a join: this many frames before its transition, this many
@@ -252,7 +254,10 @@ impl App {
     }
 
     pub(super) fn transitions_panel(&self) -> Element<'_, Message> {
-        let mut body = column![text("Transitions").size(18), self.kind_tabs()].spacing(12);
+        // Wide (gap 130): two columns on the Stingers tab, room elsewhere.
+        let wide = tip(iced::widget::toggler(self.transitions_wide).label("Extended view").text_size(12).on_toggle(|on| Message::Stinger(super::stinger_panel::StingerMsg::Wide(on))), text("Two columns: the join's at the left, the stingers to put on at the right, by pack"), tooltip::Position::Bottom);
+        let head = row![text("Transitions").size(18), iced::widget::space().width(Length::Fill), wide].align_y(Alignment::Center);
+        let mut body = column![head, self.kind_tabs()].spacing(12);
         match self.join_index() {
             None => body = body.push(note("No join: an edit of two cuts or more has one between each.")),
             Some(i) => {
@@ -268,7 +273,7 @@ impl App {
         // The film's own ends: from and to black (gap 94: they were in the
         // Effects panel, which is a clip's).
         body = body.push(rule::horizontal(1)).push(text("The film's start and end").size(15)).push(self.film_fades());
-        container(scrollable(body.padding(12))).width(WIDTH).height(Length::Fill).into()
+        container(scrollable(body.padding(12))).width(if self.transitions_wide { WIDE } else { WIDTH }).height(Length::Fill).into()
     }
 
     fn kind_tabs(&self) -> Element<'_, Message> {

@@ -236,7 +236,7 @@ impl App {
         let mut join = column![].spacing(12);
         match &self.edit.cuts[i].stinger {
             Some(s) => join = join.push(framed("On this join", self.stinger_settings(s))).push(framed("Its sound", self.stinger_sound(s))),
-            None => join = join.push(framed("On this join", note("None: put a saved one on, or cut a new one."))),
+            None => join = join.push(framed("On this join", note("None"))),
         }
         let saved = (!self.stinger_templates.is_empty()).then(|| framed("Put a saved one", self.saved_stingers()));
         let new = framed("Cut a new one", self.new_stinger());

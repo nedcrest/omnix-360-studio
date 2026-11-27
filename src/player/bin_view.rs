@@ -480,7 +480,6 @@ impl App {
             row![column![text(format!("✦ {name}")).size(14), text(format!("{:.2} s · {pack} {:.2}–{:.2} s", s.len(), s.start, s.end)).size(12).style(text::secondary)].width(Length::FillPortion(2)), container(ways).width(Length::FillPortion(3)), remove].spacing(12).align_y(Alignment::Center).into()
         });
         let saved = column![text(format!("Saved stingers · {}", self.stinger_templates.len())).size(15)].extend(rows).spacing(8);
-        let saved = if joined { saved } else { saved.push(text("Pick a join (the Transitions lane, or T) to put one on it").size(12).style(text::secondary)) };
         column![packs, rule::horizontal(1), saved].spacing(12).into()
     }
 

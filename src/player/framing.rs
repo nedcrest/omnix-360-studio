@@ -270,6 +270,10 @@ impl App {
         if !missing.is_empty() {
             self.error = Some(format!("Missing LUT, shown as filmed (add it in Settings): {}", missing.join(", ")));
         }
+        let fixed = self.edit.drop_sphere_views();
+        if fixed > 0 {
+            self.save_status = Some(format!("A 360 view taken off {fixed} ordinary video{}: it couldn't show it", if fixed == 1 { "" } else { "s" }));
+        }
     }
 
     /// The LUT a newly added clip gets: the D-Log M one for D-Log M.
@@ -318,6 +322,12 @@ impl App {
         }
         let Some((i, input)) = self.hand_cut.take() else { return };
         let Some(cut) = self.edit.cuts.get(i).filter(|c| c.input == input) else { return };
+        // Whether it's a 360 clip or an ordinary one isn't known till its
+        // clip has opened: nothing kept till then (a stinger just put in
+        // got a sphere's view, the user, 2026-11-27).
+        if !self.library.iter().any(|m| m.input == input) {
+            return;
+        }
         let look = if cut.flat { before.1 } else { before.0 };
         let keys: Vec<_> = cut.keyframes.iter().collect();
         let at = match keys.as_slice() {

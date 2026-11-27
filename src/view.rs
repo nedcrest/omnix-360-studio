@@ -442,6 +442,16 @@ impl From<Keyframes> for Vec<Keyframe> {
 }
 
 impl Keyframes {
+    /// Only the keys an ordinary (flat) video can show kept — those in
+    /// perspective; a sphere's projection taken off. How many went. (The
+    /// user, 2026-11-27: a stinger put into the edit got a little-planet
+    /// key before its clip had opened, and showed squeezed into a strip.)
+    pub fn keep_flat(&mut self) -> usize {
+        let n = self.0.len();
+        self.0.retain(|k| k.view.projection == Projection::Perspective);
+        n - self.0.len()
+    }
+
     /// The span the keyframes cover, if more than one instant.
     pub fn span(&self) -> Option<(f64, f64)> {
         let (a, b) = (self.first()?.t, self.last()?.t);

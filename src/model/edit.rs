@@ -214,6 +214,14 @@ impl Edit {
         missing
     }
 
+    /// The cuts known to be ordinary videos with a sphere's view keyed on
+    /// them, those keys taken off (`Keyframes::keep_flat`): a repair of
+    /// what can't be shown, not an edit (no undo step); the next save
+    /// writes it. How many cuts.
+    pub fn drop_sphere_views(&mut self) -> usize {
+        self.project.cuts.iter_mut().filter(|c| c.flat).filter(|c| c.keyframes.clone().keep_flat() > 0).map(|c| c.keyframes.keep_flat()).count()
+    }
+
     /// Starts a change made of many small ones (a drag, a run of typing),
     /// to be one undo step at `commit`; while one is under way, this does
     /// nothing. It counts as unsaved from the start, as the edit shows it.
@@ -837,6 +845,22 @@ mod tests {
         assert_eq!(e.drawn_zone(4.3, 4.9), Some(Zone::Edge { join: 1, end: End::In, seconds: 1.0 }), "b's start, to the rectangle's end");
         assert_eq!(e.drawn_zone(8.0, 8.4), Some(Zone::Edge { join: 2, end: End::In, seconds: 1.5 }));
         assert_eq!((e.drawn_zone(0.5, 1.0), e.drawn_zone(12.0, 12.5)), (None, None), "the edit's own ends have no join");
+    }
+
+    #[test]
+    fn an_ordinary_videos_sphere_view_is_taken_off() {
+        use crate::view::{Projection, View};
+        let mut e = edit();
+        e.settle_ids();
+        let b = e.cuts[1].id;
+        let key = |p| crate::model::ops::Op::Key(crate::model::ops::keys::KeyOp::View { cut: b, t: 2.0, view: View::home(p), tolerance: 0.0, aims: Vec::new() });
+        let (planet, flat_look) = (key(Projection::LittlePlanet), key(Projection::Perspective));
+        e.apply(&planet).unwrap();
+        assert_eq!(e.drop_sphere_views(), 0, "not known to be flat: kept");
+        e.cuts[1].flat = true;
+        assert_eq!((e.drop_sphere_views(), e.cuts[1].keyframes.len()), (1, 0));
+        e.apply(&flat_look).unwrap();
+        assert_eq!((e.drop_sphere_views(), e.cuts[1].keyframes.len()), (0, 1), "a flat look stays");
     }
 
     #[test]

@@ -48,6 +48,19 @@ impl App {
                     Err(e) => self.error = Some(format!("{e:#}")),
                 }
             }
+            // A stinger goes from everywhere: the library, its file, the bin,
+            // and every place in this edit (the user, 2026-11-27).
+            TemplateMsg::Remove(name) if self.stinger_templates.iter().any(|(n, _)| *n == name) => {
+                let t = template::load(&name).unwrap_or_default();
+                let (on, put) = (t.used_on(&self.edit.cuts).len(), t.inserted_in(&self.edit.cuts).len());
+                let places = match (on, put) {
+                    (0, 0) => String::new(),
+                    _ => format!(" and from this edit: on {on} join{}, put in {put} time{}", if on == 1 { "" } else { "s" }, if put == 1 { "" } else { "s" }),
+                };
+                let text = format!("Remove the stinger «{name}»? It goes from the library (its file deleted){places}. Ctrl+Z brings back the edit's, not the library's.");
+                let answers = vec![("Remove it everywhere".to_owned(), Message::Template(TemplateMsg::RemovedEverywhere(name.clone())))];
+                return self.ask(super::ask::Ask { title: "Remove the stinger".to_owned(), text, answers, cancel: Message::Template(TemplateMsg::Removed(name, false)), field: None });
+            }
             TemplateMsg::Remove(name) => {
                 // The joins it's on said, and offered too (gap 130).
                 let used = template::load(&name).map(|t| t.used_on(&self.edit.cuts).len()).unwrap_or(0);
@@ -62,15 +75,23 @@ impl App {
             }
             TemplateMsg::RemovedEverywhere(name) => {
                 if let Ok(t) = template::load(&name) {
+                    // By id: deleting a cut put in moves the others' places.
+                    let ids = |is: Vec<usize>, cuts: &[crate::project::Cut]| is.into_iter().map(|i| cuts[i].id).collect::<Vec<_>>();
+                    let (joins, put) = (ids(t.used_on(&self.edit.cuts), &self.edit.cuts), ids(t.inserted_in(&self.edit.cuts), &self.edit.cuts));
                     self.edit.begin();
-                    for i in t.used_on(&self.edit.cuts) {
-                        let cut = self.edit.cuts[i].id;
+                    for cut in joins {
                         let ops = if t.stinger.is_some() { vec![CutOp::Stinger { cut, stinger: None }] } else { vec![CutOp::Transition { cut, look: None }, CutOp::Crossfade { cut, seconds: 0.0 }] };
                         for op in ops {
                             self.op(Op::Cut(op));
                         }
                     }
+                    for cut in put {
+                        self.op(Op::Cut(CutOp::Delete { cut }));
+                    }
                     self.edit.commit();
+                }
+                if self.stinger_pick.as_deref() == Some(name.as_str()) {
+                    self.stinger_pick = None;
                 }
                 return self.on_template(TemplateMsg::Removed(name, true));
             }

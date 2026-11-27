@@ -474,7 +474,10 @@ impl App {
         let rows = self.stinger_templates.iter().enumerate().map(|(k, (name, s))| -> Element<'_, Message> {
             let pack = s.file.file_name().unwrap_or_default().to_string_lossy().into_owned();
             let ways = super::stinger_panel::put_buttons(joined.then(|| to(super::stinger_panel::StingerMsg::Saved(k, false))), joined.then(|| to(super::stinger_panel::StingerMsg::Saved(k, true))));
-            row![column![text(format!("✦ {name}")).size(14), text(format!("{:.2} s · {pack} {:.2}–{:.2} s", s.len(), s.start, s.end)).size(12).style(text::secondary)].width(Length::FillPortion(2)), container(ways).width(Length::FillPortion(3))].spacing(12).align_y(Alignment::Center).into()
+            // Out of the library and the edit, asked first (the user,
+            // 2026-11-27: from everywhere).
+            let remove = tip(button(text("✕").size(13)).padding([2, 8]).style(button::text).on_press(Message::Template(super::transition_templates::TemplateMsg::Remove(name.clone()))), text("Remove this stinger: from the library and from this edit"), tooltip::Position::Left);
+            row![column![text(format!("✦ {name}")).size(14), text(format!("{:.2} s · {pack} {:.2}–{:.2} s", s.len(), s.start, s.end)).size(12).style(text::secondary)].width(Length::FillPortion(2)), container(ways).width(Length::FillPortion(3)), remove].spacing(12).align_y(Alignment::Center).into()
         });
         let saved = column![text(format!("Saved stingers · {}", self.stinger_templates.len())).size(15)].extend(rows).spacing(8);
         let saved = if joined { saved } else { saved.push(text("Pick a join (the Transitions lane, or T) to put one on it").size(12).style(text::secondary)) };

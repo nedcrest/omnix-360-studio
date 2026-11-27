@@ -79,6 +79,15 @@ impl Template {
             .collect()
     }
 
+    /// The cuts in `cuts` that are its stinger put in between (the same
+    /// span of the same file): with `used_on`, every place it is in the
+    /// edit (the user, 2026-11-27: a stinger removed goes from all).
+    pub fn inserted_in(&self, cuts: &[Cut]) -> Vec<usize> {
+        let Some(s) = &self.stinger else { return Vec::new() };
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+        (0..cuts.len()).filter(|&i| cuts[i].inserted_stinger && cuts[i].input == s.file && near(cuts[i].start, s.start) && near(cuts[i].end, s.end)).collect()
+    }
+
     /// The join before cut `i` to save: as `of_join`, a stinger's licence
     /// read from beside its file (audit 2026-11-23: only the player's
     /// handler did, `omnix looks --save-template` saved it without).
@@ -192,6 +201,12 @@ mod tests {
         cuts[3].stinger = Some(crate::stinger::Stinger { end: 2.5, ..leak.clone() });
         let t = Template { stinger: Some(leak), ..Default::default() };
         assert_eq!(t.used_on(&cuts), [1], "the same span, settings moved since; not another span");
+        // Put in between too: a cut of that span.
+        let mut put = Cut::new("leaks.mp4".into(), 1.0, 2.0);
+        put.inserted_stinger = true;
+        cuts.push(put);
+        cuts.push(Cut::new("leaks.mp4".into(), 1.0, 2.0));
+        assert_eq!(t.inserted_in(&cuts), [4], "an ordinary cut of the same span isn't one");
         cuts[2].crossfade = 0.5;
         let fade = Template { overlap: Some(Overlap { look: None, seconds: 0.5, params: BTreeMap::new() }), ..Default::default() };
         assert_eq!(fade.used_on(&cuts), [2]);

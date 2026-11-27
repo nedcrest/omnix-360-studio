@@ -170,16 +170,15 @@ pub fn fits(before: f64, after: f64, cut_at: f64, len: f64) -> Result<(), String
     Ok(())
 }
 
-/// The cut point a stinger `len` long with cut point `cut_at` gets on a
-/// join between cuts `before` and `after` seconds long: its own when it
-/// fits (`fits`), else moved the least way that does — a stinger is
-/// refused only when it's longer than both cuts (gap 130: the user's
-/// 1.44 s pack refused on a 0.62 s cut it fitted after a nudge).
-pub fn fitted(before: f64, after: f64, cut_at: f64, len: f64) -> Result<f64, String> {
-    if len > before + after + 1e-6 {
-        return Err(format!("its {len:.2} s is longer than the two cuts beside the join ({before:.2} s and {after:.2} s)"));
-    }
-    Ok(cut_at.clamp((len - after).max(0.0), before.min(len)))
+/// `s` trimmed to fit a join between cuts `before` and `after` seconds
+/// long, its cut point kept on the join: what runs past the cut before
+/// is taken off its head, past the cut after off its tail (the user,
+/// 2026-11-27: moving the cut point instead pulled the stinger off the
+/// join, stuck to the start of the cut before). Fits (`fits`) always.
+pub fn trimmed(s: &Stinger, before: f64, after: f64) -> Stinger {
+    let head = (s.cut_at - before).max(0.0);
+    let tail = (s.len() - s.cut_at - after).max(0.0);
+    Stinger { start: s.start + head, end: s.end - tail, cut_at: s.cut_at - head, ..s.clone() }
 }
 
 #[cfg(test)]
@@ -187,13 +186,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_cut_point_that_doesnt_fit_moves_the_least_way_that_does() {
-        // 1.44 s, its cut point in the middle, over a 0.62 s cut: moved to 0.62.
-        assert_eq!(fitted(0.62, 5.0, 0.72, 1.44), Ok(0.62));
-        // The cut after too short: moved later.
-        assert!((fitted(5.0, 0.5, 0.72, 1.44).unwrap() - 0.94).abs() < 1e-9);
-        assert_eq!(fitted(5.0, 5.0, 0.72, 1.44), Ok(0.72), "fits: kept");
-        assert!(fitted(0.62, 0.5, 0.72, 1.44).is_err(), "longer than both");
+    fn a_stinger_is_trimmed_to_fit_its_cut_point_kept_on_the_join() {
+        let s = Stinger { start: 6.96, end: 8.40, cut_at: 0.72, ..leak() };
+        // A 0.45 s cut before: 0.27 s off its head, the cut point still
+        // at the same frame of the file (7.68 s).
+        let t = trimmed(&s, 0.45, 5.0);
+        assert!((t.start - 7.23).abs() < 1e-9 && t.end == 8.40 && (t.cut_at - 0.45).abs() < 1e-9 && (t.start + t.cut_at - 7.68).abs() < 1e-9);
+        assert!(fits(0.45, 5.0, t.cut_at, t.len()).is_ok());
+        // Both too short: both ends off.
+        let t = trimmed(&s, 0.3, 0.4);
+        assert!((t.len() - 0.7).abs() < 1e-9 && fits(0.3, 0.4, t.cut_at, t.len()).is_ok());
+        assert_eq!(trimmed(&s, 5.0, 5.0), s, "fits: as it was");
     }
 
     fn leak() -> Stinger {

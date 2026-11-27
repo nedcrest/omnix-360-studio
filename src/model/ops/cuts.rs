@@ -496,18 +496,26 @@ fn set_stinger(p: &mut Project, cut: Id, stinger: Option<&crate::stinger::Stinge
     if p.cuts[i].crossfade > 0.0 || p.cuts[i].transition.is_some() {
         return Err(OpError::Invalid(format!("cut #{cut}'s join has an overlap or a look: a stinger goes on a plain join")));
     }
-    // A cut point that doesn't fit moves to one that does, and says so.
-    // Longer than both cuts: refused, unless asked to run over (`over`),
-    // or it's one already there being changed (its cuts shortened since).
-    let held = over || p.cuts[i].stinger.is_some();
-    let cut_at = match crate::stinger::fitted(p.cuts[i - 1].edit_len(), p.cuts[i].edit_len(), s.cut_at, s.len()) {
-        Ok(at) => at,
-        Err(_) if held => s.cut_at.clamp(0.0, s.len()),
-        Err(why) => return Err(OpError::Invalid(why)),
+    let (before, after) = (p.cuts[i - 1].edit_len(), p.cuts[i].edit_len());
+    let fits_both = s.len() <= before + after + 1e-6;
+    let placed = match (crate::stinger::fits(before, after, s.cut_at, s.len()), p.cuts[i].stinger.is_some()) {
+        // Asked to run over, or fitting as it is: as it is.
+        _ if over => s.clone(),
+        (Ok(()), _) => s.clone(),
+        // One there being changed (its cut point dragged): the cut point
+        // stops where it still fits; one its cuts outgrew, as it is.
+        (Err(_), true) if fits_both => crate::stinger::Stinger { cut_at: s.cut_at.clamp((s.len() - after).max(0.0), before.min(s.len())), ..s.clone() },
+        (Err(_), true) => s.clone(),
+        // A new one past a cut beside it: trimmed there, its cut point on
+        // the join; longer than both, refused (the window asks).
+        (Err(_), false) if fits_both => crate::stinger::trimmed(s, before, after),
+        (Err(why), false) => return Err(OpError::Invalid(why)),
     };
-    let moved = if (cut_at - s.cut_at).abs() > 1e-9 { format!(" (moved from {:.2} s to fit)", s.cut_at) } else { String::new() };
-    p.cuts[i].stinger = Some(crate::stinger::Stinger { cut_at, ..s.clone() });
-    said(format!("cut #{cut}: stinger {} {:.2}-{:.2} s on its join, cut point at {cut_at:.2} s{moved}", s.file.file_name().unwrap_or_default().to_string_lossy(), s.start, s.end))
+    placed.check().map_err(OpError::Invalid)?;
+    let trim = if (placed.len() - s.len()).abs() > 1e-9 { format!(" (trimmed by {:.2} s to fit)", s.len() - placed.len()) } else { String::new() };
+    let said_it = format!("cut #{cut}: stinger {} {:.2}-{:.2} s on its join, cut point at {:.2} s{trim}", s.file.file_name().unwrap_or_default().to_string_lossy(), placed.start, placed.end, placed.cut_at);
+    p.cuts[i].stinger = Some(placed);
+    said(said_it)
 }
 
 /// A look on cut `cut`'s start or end.
@@ -1109,9 +1117,11 @@ mod tests {
         // Changed while it runs over: kept, not refused.
         e.apply(&put(Some(Stinger { cut_at: 1.0, ..long }))).unwrap();
         e.apply(&put(None)).unwrap();
-        // Longer than one: its cut point moved to fit (gap 130), and said.
+        // Past the cut after: its tail trimmed, its cut point kept on the
+        // join (the user, 2026-11-27), and said.
         let out = e.apply(&put(Some(Stinger { end: 16.0, cut_at: 0.5, ..leak.clone() }))).unwrap();
-        assert!((e.cuts[1].stinger.as_ref().unwrap().cut_at - 2.0).abs() < 1e-9 && format!("{out:?}").contains("moved from 0.50 s to fit"), "{out:?}");
+        let s = e.cuts[1].stinger.as_ref().unwrap();
+        assert!((s.cut_at, s.start) == (0.5, 10.0) && (s.end - 14.5).abs() < 1e-9 && format!("{out:?}").contains("trimmed by 1.50 s to fit"), "{out:?}");
         e.apply(&put(None)).unwrap();
         // Put in between them instead: a cut of its own, the edit 2 s longer.
         let before = e.duration();

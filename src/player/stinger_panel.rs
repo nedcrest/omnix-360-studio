@@ -179,15 +179,15 @@ impl App {
     fn put_stinger(&mut self, stinger: Stinger, insert: bool) -> Task<Message> {
         let Some(i) = self.join_index() else { return Task::none() };
         let wanted = stinger.len();
-        // Longer than both cuts beside the join: asked (the user,
-        // 2026-11-27) — trimmed to them, its cut point on the join, or
-        // let run over the joins next to it (drawn red).
+        // Past a cut beside the join, on either side: asked (the user,
+        // 2026-11-27, not trimmed unasked) — trimmed to the cuts, its cut
+        // point on the join, or let run over the joins next to it (red).
         let (before, after) = (self.edit.cuts[i - 1].edit_len(), self.edit.cuts[i].edit_len());
-        if !insert && stinger.len() > before + after + 1e-6 {
+        if !insert && let Err(why) = crate::stinger::fits(before, after, stinger.cut_at, stinger.len()) {
             let trimmed = crate::stinger::trimmed(&stinger, before, after);
             return self.ask(super::ask::Ask {
                 title: "The stinger runs over".to_owned(),
-                text: format!("It's {:.2} s, longer than the two cuts beside this join ({before:.2} s and {after:.2} s).", stinger.len()),
+                text: format!("It's {:.2} s and {why}.", stinger.len()),
                 answers: vec![
                     (format!("Trim it to {:.2} s", trimmed.len()), Message::Stinger(StingerMsg::PutTrimmed(Box::new(trimmed)))),
                     ("Let it run over".to_owned(), Message::Stinger(StingerMsg::PutOver(Box::new(stinger)))),
@@ -352,7 +352,7 @@ impl App {
         // said here, red on the lane.
         let fit = self.join_index().and_then(|i| crate::stinger::fits(self.edit.cuts[i - 1].edit_len(), self.edit.cuts[i].edit_len(), s.cut_at, s.len()).err());
         let warn: Element<'a, Message> = match fit {
-            Some(why) => text(format!("⚠ It doesn't fit any more: {why}. It runs over the joins beside it — move its cut point, lengthen the cuts, or take it off.")).size(12).style(text::danger).into(),
+            Some(why) => text(format!("⚠ It runs over the joins beside it: {why}. To keep it to this join, move its cut point, lengthen the cuts, or put it on again trimmed.")).size(12).style(text::danger).into(),
             None => iced::widget::space().height(0).into(),
         };
         column![
@@ -453,14 +453,17 @@ mod tests {
         assert_eq!(app.edit.cuts.len(), 3, "in between, a cut of its own");
         assert!((app.edit.duration() - before - 0.8).abs() < 1e-9, "the edit grows by it");
         let _ = app.update(Message::Stinger(StingerMsg::Saved(7, false)));
-        // Longer than the cut before at its cut point: trimmed there, its
-        // cut point on the join, said.
+        // Longer than the cut before at its cut point: asked; trimmed
+        // there on «Trim it», its cut point on the join, said.
         assert!(app.edit.undo() && app.edit.cuts.len() == 2);
         app.stinger_templates[0].1.cut_at = 0.7;
         app.edit.cuts[0].end = 0.5;
         let _ = app.update(Message::Stinger(StingerMsg::Saved(0, false)));
+        assert!(app.edit.cuts[1].stinger.is_none() && app.asking.is_some(), "asked, not trimmed unasked");
+        app.asking = None;
+        let trimmed = crate::stinger::trimmed(&app.stinger_templates[0].1, 0.5, 2.0);
+        let _ = app.update(Message::Stinger(StingerMsg::PutTrimmed(Box::new(trimmed))));
         assert!(app.edit.cuts[1].stinger.as_ref().is_some_and(|s| (s.cut_at - 0.5).abs() < 1e-9 && (s.start - 1.2).abs() < 1e-9), "{:?}", app.edit.cuts[1].stinger);
-        assert!(app.save_status.as_deref().is_some_and(|s| s.contains("Trimmed from 0.80 s to 0.60 s")), "{:?}", app.save_status);
         // Longer than both cuts: asked first, put on the yes (the user,
         // 2026-11-27).
         assert!(app.edit.undo());

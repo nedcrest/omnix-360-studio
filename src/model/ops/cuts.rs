@@ -549,10 +549,13 @@ fn set_template(p: &mut Project, cut: &Id, template: &crate::template::Template)
             apply(p, &CutOp::EdgeKnob { cut: on, end, key: key.clone(), value: Some(value) })?;
         }
     }
+    // Its stinger's own word (trimmed to fit, say) passed on: an agent
+    // hears it (audit 2026-11-27).
+    let mut stinger = String::new();
     if let Some(s) = &template.stinger {
-        apply(p, &CutOp::Stinger { cut: *cut, stinger: Some(s.clone()) })?;
+        stinger = format!("; {}", apply(p, &CutOp::Stinger { cut: *cut, stinger: Some(s.clone()) })?.summary);
     }
-    said(format!("the join before cut #{cut} set from a template"))
+    said(format!("the join before cut #{cut} set from a template{stinger}"))
 }
 
 /// An object's track on cut `cut`, over one of its name.
@@ -1109,6 +1112,12 @@ mod tests {
         let out = e.apply(&put(Some(Stinger { end: 16.0, cut_at: 0.5, ..leak.clone() }))).unwrap();
         let s = e.cuts[1].stinger.as_ref().unwrap();
         assert!((s.cut_at, s.start) == (0.5, 10.0) && (s.end - 14.5).abs() < 1e-9 && format!("{out:?}").contains("trimmed by 1.50 s to fit"), "{out:?}");
+        e.apply(&put(None)).unwrap();
+        // From a template, past the cut after: trimmed, and the template's
+        // op says so (audit 2026-11-27).
+        let template = crate::template::Template { stinger: Some(Stinger { end: 16.0, cut_at: 0.5, ..leak.clone() }), ..Default::default() };
+        let out = e.apply(&Op::Cut(CutOp::Template { cut: b, template })).unwrap();
+        assert!(format!("{out:?}").contains("trimmed by 1.50 s to fit"), "{out:?}");
         e.apply(&put(None)).unwrap();
         // Put in between them instead: a cut of its own, the edit 2 s longer.
         let before = e.duration();

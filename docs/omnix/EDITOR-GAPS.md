@@ -1564,6 +1564,16 @@ was filmed (its name's date, else the file's), with a sidecar; the
 originals only read. The rest of ingest (cards, phones, analysis,
 proxies) stays gap 74.
 
+### 131. A stinger previewed on hover — small (user, 2026-11-27)
+
+In the bin (Shift+B, its Stingers tab) and in the Transitions panel's
+list of saved stingers: the pointer resting on a stinger for a second
+shows a small popup playing it (a few frames of its span, looping, like
+a GIF; its cut point marked), gone when the pointer moves. The bin's
+tiles already show a clip's frames on a rest (`hover_frames`); the same
+for a stinger's span, and for a line of the panel's list. STINGER-UI.md
+§5 (Resolve's hover preview, Premiere 27's animated thumbnails).
+
 ### 130. The stinger workflow thought through: select and delete on the lane, the bin as the cutting place, the panel in frames — large (user, 2026-11-26)
 
 The user, checking 25d (section C): a transition on the Transitions

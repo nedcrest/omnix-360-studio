@@ -311,7 +311,15 @@ impl App {
         let blends = row(Blend::ALL.map(|b| button(text(b.name()).size(12)).padding([3, 8]).style(super::transitions_panel::choice(b == s.blend)).on_press(to(StingerMsg::Blend(b))).into())).spacing(4);
         let at_playhead = tip(button(text("At the player's playhead").size(12)).style(button::text).on_press(to(StingerMsg::CutAtPlayhead)), text("Where the bin's player stands in this video: its brightest frame, say"), tooltip::Position::Top);
         let frames = (s.cut_at * self.frame_len().recip()).round();
+        // One the cuts beside it no longer hold (trimmed or split since):
+        // said here, red on the lane.
+        let fit = self.join_index().and_then(|i| crate::stinger::fits(self.edit.cuts[i - 1].edit_len(), self.edit.cuts[i].edit_len(), s.cut_at, s.len()).err());
+        let warn: Element<'a, Message> = match fit {
+            Some(why) => text(format!("⚠ It doesn't fit any more: {why}. It runs over the joins beside it — move its cut point, lengthen the cuts, or take it off.")).size(12).style(text::danger).into(),
+            None => iced::widget::space().height(0).into(),
+        };
         column![
+            warn,
             row![text("✦").size(15).color(super::timeline::TRANSITION), text(format!("{name}  ·  {:.2} s", s.len())).size(15)].spacing(6),
             quiet(format!("{:.2}-{:.2} s of its file", s.start, s.end)),
             tip(text(format!("Cut point: {:.2} s in (frame {frames:.0})", s.cut_at)).size(13), text("Where the picture under it switches from the cut before to the cut after"), tooltip::Position::Left),

@@ -2604,7 +2604,7 @@ impl Timeline {
     /// The stingers on the lane (gap 25d), each on the join before cut
     /// `i`: its left and right edges and its cut point (the join itself),
     /// in pixels, and its name (its file's).
-    fn stinger_zones(&self, b: Rectangle) -> Vec<(usize, f32, f32, f32, String)> {
+    fn stinger_zones(&self, b: Rectangle) -> Vec<(usize, f32, f32, f32, String, bool)> {
         self.blocks
             .iter()
             .enumerate()
@@ -2612,7 +2612,11 @@ impl Timeline {
                 let s = c.cut.stinger.as_ref().filter(|_| i > 0)?;
                 let (from, to) = s.span(c.from);
                 let name = s.file.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-                Some((i, self.x(from, b), self.x(to, b), self.x(c.from, b), name))
+                // Whether it still fits the cuts beside its join (the user,
+                // 2026-11-27: one cut shorter after it was put on lay over
+                // three joins, as if put on all of them).
+                let fits = crate::stinger::fits(self.blocks[i - 1].len(), c.len(), s.cut_at, s.len()).is_ok();
+                Some((i, self.x(from, b), self.x(to, b), self.x(c.from, b), name, fits))
             })
             .collect()
     }
@@ -2679,23 +2683,26 @@ impl Timeline {
     /// point a bright line (where the edit switches under it), its name
     /// where it fits; framed when its join is picked.
     fn draw_stingers(&self, frame: &mut Frame, theme: &Theme, b: Rectangle, (top, h): (f32, f32)) {
-        for (join, l, r, at, name) in self.stinger_zones(b) {
+        for (join, l, r, at, name, fits) in self.stinger_zones(b) {
+            // One that no longer fits in red, said so: it runs over the
+            // joins beside it.
+            let ink = if fits { TRANSITION } else { NO_FIT };
             let shape = Path::rectangle(Point::new(l, top), Size::new(r - l, h));
-            frame.fill(&shape, TRANSITION.scale_alpha(0.25));
+            frame.fill(&shape, ink.scale_alpha(0.25));
             // Stripes, so it reads as a clip laid over, not an overlap.
             frame.with_clip(Rectangle::new(Point::new(l, top), Size::new((r - l).max(1.0), h)), |f| {
                 let mut x = l - h;
                 while x < r {
-                    f.stroke(&Path::line(Point::new(x, top + h), Point::new(x + h, top)), Stroke::default().with_width(1.0).with_color(TRANSITION.scale_alpha(0.45)));
+                    f.stroke(&Path::line(Point::new(x, top + h), Point::new(x + h, top)), Stroke::default().with_width(1.0).with_color(ink.scale_alpha(0.45)));
                     x += 6.0;
                 }
             });
-            frame.stroke(&shape, Stroke::default().with_width(1.0).with_color(TRANSITION));
+            frame.stroke(&shape, Stroke::default().with_width(1.0).with_color(ink));
             frame.fill(&Path::rectangle(Point::new(at - 1.0, top), Size::new(2.0, h)), iced::Color::WHITE);
             if self.picked.join() == Some(join) {
                 selection_frame(frame, &block_path((l, r), top, h), theme);
             }
-            let label = format!("✦ {name}");
+            let label = if fits { format!("✦ {name}") } else { format!("⚠ {name} — doesn't fit") };
             if !self.folds.transitions && at - l > label.chars().count() as f32 * 6.0 + 8.0 {
                 name_tag(frame, (l + 3.0, top + (h - 15.0) / 2.0), 15.0, &label, 11.0, 5.5);
             }
@@ -2705,6 +2712,8 @@ impl Timeline {
 
 /// Transitions' colour (`TRANSITIONS.md`: their zones orange).
 pub(super) const TRANSITION: iced::Color = iced::Color::from_rgb(1.0, 0.6, 0.15);
+/// A stinger that no longer fits its join's cuts.
+const NO_FIT: iced::Color = iced::Color::from_rgb(1.0, 0.3, 0.3);
 
 /// An edge look (gap 25b) from the cut's edge at `edge` to `inner`: a
 /// wedge as high as the lane at the edge, none inside, as a fade reads.
@@ -3514,7 +3523,8 @@ mod tests {
         t.blocks[2].cut.stinger = Some(crate::stinger::Stinger { file: "/p/leaks.mp4".into(), start: 10.0, end: 12.0, cut_at: 0.8, blend: Default::default(), level: 0.0, sound: true, muted: false });
         let zones = t.stinger_zones(b);
         assert_eq!(zones.len(), 1);
-        let (join, l, r, at, name) = &zones[0];
+        let (join, l, r, at, name, fits) = &zones[0];
+        assert!(*fits);
         assert_eq!((*join, name.as_str()), (2, "leaks"));
         assert!((at - t.x(7.0, b)).abs() < 0.01 && (l - t.x(6.2, b)).abs() < 0.01 && (r - t.x(8.2, b)).abs() < 0.01);
         assert!(matches!(t.zone_hit(t.x(7.5, b), b), Hit::Zone { join: 2, side: None }));

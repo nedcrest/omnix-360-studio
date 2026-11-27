@@ -29,3 +29,13 @@ side (`omnix-360-studio/` and `dailix/`), as that folder's
   and often».
 
 Why they exist: [`../../AI-DRIVEN.md`](../../AI-DRIVEN.md).
+
+## `skills.sh` (SessionStart)
+
+Skills aren't carried over a new session, a resume or a compacted
+context — only their names are listed. At each of those this hook
+reminds to load `code-rules` for the repo worked in and `roadmap` before
+moving a card, and the studio's gentle helpers (`low`, `guard`,
+`build_low`) for heavy runs. Wired in `~/dh_dev/.claude/settings.local.json`
+under `SessionStart` (the user, 2026-11-27: a night's work went on
+without the skills loaded).

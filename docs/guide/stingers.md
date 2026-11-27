@@ -63,9 +63,11 @@ the pack are listed on the Stingers tab with their pack and span.
    - **Insert into the edit — it grows by the stinger**: between the
      two clips.
 
-If the cut point doesn't fit the cut before or after the join, it's
-moved to where it fits, and a line says so; a stinger longer than both
-cuts is refused.
+If the stinger runs past the cut before or after the join, it's trimmed
+there — its cut point stays on the join — and a line says so. One longer
+than both cuts asks: **Trim it to … s**, or **Let it run over** the
+joins beside it, drawn red on the lane («⚠ … doesn't fit»), as is one
+whose cuts were made shorter after it was put on.
 
 On the join it shows as a striped zone on the Transitions lane, its
 cut point a white line, its name where it fits. Select it to frame it;

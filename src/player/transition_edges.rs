@@ -123,7 +123,7 @@ impl App {
             let edge = self.edge(end).map(|(_, e)| e);
             // The side the settings panel shows is lit.
             let lit = edge.is_some() && self.edge_side == end;
-            let name = button(text(title).size(14)).padding([2, 6]).style(if lit { button::primary } else { button::text }).on_press(Message::EdgeSide(end));
+            let name = button(text(title).size(13)).padding([2, 6]).style(super::transitions_panel::choice(lit)).on_press(Message::EdgeSide(end));
             let off = button(text("✕").size(12)).padding([1, 6]).style(button::text).on_press_maybe(edge.map(|_| Message::EdgeLook(end, None)));
             let mut block = column![row![name, iced::widget::space().width(Length::Fill), off].align_y(Alignment::Center)].spacing(8);
             if let Some(e) = edge {
@@ -131,11 +131,12 @@ impl App {
             }
             block.push(tiles(Look::EDGES.into_iter().map(|l| (l, Message::EdgeLook(end, Some(l)))), edge.map(|e| e.look)))
         };
+        // A frame each, as the other tabs.
         column![
-            side(End::Out, format!("Out: the end of cut {i}")),
-            side(End::In, format!("In: the start of cut {}", i + 1)),
+            super::transitions_panel::framed("Out", side(End::Out, format!("The end of cut {i}"))),
+            super::transitions_panel::framed("In", side(End::In, format!("The start of cut {}", i + 1))),
         ]
-        .spacing(16)
+        .spacing(12)
         .into()
     }
 }

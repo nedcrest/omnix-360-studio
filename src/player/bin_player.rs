@@ -508,8 +508,8 @@ pub struct Strip {
     pub cut: Option<f64>,
 }
 
-/// The saved stingers' and the cut point's colour: the transitions'.
-const STINGER: Color = Color::from_rgb(0.91, 0.58, 0.29);
+/// The saved stingers' and the cut point's colour: the transitions' lane's.
+const STINGER: Color = super::timeline::TRANSITION;
 
 /// The band at the strip's top where segments show and are picked.
 const BAND: f32 = 12.0;

@@ -93,14 +93,15 @@ impl App {
     /// The saved templates to put on the join, and its own to save.
     pub(super) fn templates_section(&self) -> Element<'_, Message> {
         let to = |m: TemplateMsg| Message::Template(m);
-        let named = self.templates.iter().map(|name| {
+        // A stinger's template is in its own list on the Stingers tab.
+        let named = self.templates.iter().filter(|name| !self.stinger_templates.iter().any(|(n, _)| n == *name)).map(|name| {
             let put = tip(button(text(name.clone()).size(13)).padding([6, 10]).style(button::secondary).on_press(to(TemplateMsg::Apply(name.clone()))), text("Put on this join: its overlap, out and in"), tooltip::Position::Left);
             let off = tip(button(text("✕").size(11)).padding([1, 5]).style(button::text).on_press(to(TemplateMsg::Remove(name.clone()))), text("Take out of the templates"), tooltip::Position::Top);
             row![put, off].spacing(0).into()
         });
         let name = text_input("Name", &self.template_name).size(13).on_input(|s| Message::Template(TemplateMsg::Name(s))).on_submit(to(TemplateMsg::Save)).width(Length::Fill);
-        let save = button(text("Save").size(13)).style(button::secondary).on_press_maybe((!self.template_name.trim().is_empty()).then_some(to(TemplateMsg::Save)));
+        let save = button(text("Save").size(13)).style(super::transitions_panel::action).on_press_maybe((!self.template_name.trim().is_empty()).then_some(to(TemplateMsg::Save)));
         let save = tip(save, text("This join's overlap, out and in as a template for any edit (the same name is replaced)"), tooltip::Position::Top);
-        column![text("Templates").size(14), tiles_of(named), row![name, save].spacing(6)].spacing(8).into()
+        column![tiles_of(named), row![name, save].spacing(6)].spacing(8).into()
     }
 }

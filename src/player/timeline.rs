@@ -2704,7 +2704,7 @@ impl Timeline {
 }
 
 /// Transitions' colour (`TRANSITIONS.md`: their zones orange).
-const TRANSITION: iced::Color = iced::Color::from_rgb(1.0, 0.6, 0.15);
+pub(super) const TRANSITION: iced::Color = iced::Color::from_rgb(1.0, 0.6, 0.15);
 
 /// An edge look (gap 25b) from the cut's edge at `edge` to `inner`: a
 /// wedge as high as the lane at the edge, none inside, as a fade reads.

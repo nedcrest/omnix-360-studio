@@ -459,7 +459,7 @@ impl App {
     fn bin_tabs(&self) -> Element<'_, Message> {
         use super::bin::BinTab;
         let tab = |label: &'static str, t: Option<BinTab>| -> Element<'_, Message> {
-            button(text(label).size(13)).padding([4, 12]).style(if self.bin.tab == t { button::primary } else { button::text }).on_press(Message::BinView(BinMsg::Tab(t))).into()
+            button(text(label).size(13)).padding([4, 12]).style(super::transitions_panel::choice(self.bin.tab == t)).on_press(Message::BinView(BinMsg::Tab(t))).into()
         };
         row(std::iter::once(tab("All", None)).chain(BinTab::ALL.map(|t| tab(t.name(), Some(t))))).spacing(4).into()
     }

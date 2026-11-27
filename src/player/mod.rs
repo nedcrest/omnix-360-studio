@@ -518,6 +518,8 @@ enum Message {
     /// one edit time to another; cut `.0`'s edge look on `.1` dragged to
     /// `.2` seconds.
     TransitionZone(usize, Option<crate::model::ops::End>),
+    /// The film's fades at the Transitions panel's foot, shown or folded.
+    FilmFadesFold,
     /// A transition taken away from its menu: what it names selected, then
     /// deleted as Del does (its toast, one undo step).
     RemoveTransition(crate::model::selection::Selection),
@@ -938,6 +940,8 @@ struct App {
     effects_wide: bool,
     /// The Transitions panel's extended view: two columns (gap 130).
     transitions_wide: bool,
+    /// The film's fades shown at the panel's foot (folded at first).
+    film_fades_open: bool,
     /// The saved stingers' list: what's typed to narrow it, the one picked
     /// (its template's name) that the two ways put on.
     stinger_filter: String,
@@ -1165,6 +1169,7 @@ impl App {
             effects_folded: saved.effects_folded.clone(),
             effects_wide: saved.effects_wide,
             transitions_wide: saved.transitions_wide,
+            film_fades_open: false,
             stinger_filter: String::new(),
             stinger_pick: None,
             stinger_pack: None,
@@ -1404,7 +1409,7 @@ impl App {
     fn handle(&mut self, message: Message) -> Task<Message> {
         // Each area handles its own messages (`on_*` in its module).
         match message {
-            m @ (Message::TransitionsPanel | Message::SelectJoin(_) | Message::TransitionJoin(_) | Message::TransitionLook(_) | Message::TransitionLength(_) | Message::TransitionRemove | Message::TransitionAll | Message::TransitionPreview | Message::TransitionsTab(_) | Message::FilmFade(..) | Message::FilmFadeDone) => self.on_transitions(m),
+            m @ (Message::TransitionsPanel | Message::SelectJoin(_) | Message::TransitionJoin(_) | Message::TransitionLook(_) | Message::TransitionLength(_) | Message::TransitionRemove | Message::TransitionAll | Message::TransitionPreview | Message::TransitionsTab(_) | Message::FilmFade(..) | Message::FilmFadeDone | Message::FilmFadesFold) => self.on_transitions(m),
             m @ (Message::TransitionKnob(..) | Message::TransitionKnobDone | Message::TransitionKnobsReset) => {
                 self.on_knobs(m);
                 Task::none()

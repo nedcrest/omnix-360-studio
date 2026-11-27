@@ -115,6 +115,7 @@ impl App {
                 self.op(Op::Sound(crate::model::ops::sound::SoundOp::EditFade { end, seconds }));
             }
             Message::FilmFadeDone => self.edit.commit(),
+            Message::FilmFadesFold => self.film_fades_open = !self.film_fades_open,
             Message::TransitionLook(look) => {
                 self.last_overlap = look.unwrap_or(self.last_overlap);
                 let Some(cut) = self.join else { return Task::none() };
@@ -267,12 +268,24 @@ impl App {
                     Kind::Edges => self.edges_body(i),
                     Kind::Stingers => self.stingers_body(i),
                 });
-                body = body.push(rule::horizontal(1)).push(self.templates_section()).push(rule::horizontal(1)).push(self.join_footer());
+                // Templates of overlaps and edges; a stinger's are its
+                // own list (the review, 2026-11-27: three ways to save
+                // one thing).
+                // A stinger's join has no overlap or edges to save or spread.
+                if self.transitions_tab != Kind::Stingers && self.edit.cuts[i].stinger.is_none() {
+                    body = body.push(framed("Templates", self.templates_section())).push(self.join_footer());
+                }
             }
         }
         // The film's own ends: from and to black (gap 94: they were in the
-        // Effects panel, which is a clip's).
-        body = body.push(rule::horizontal(1)).push(text("The film's start and end").size(15)).push(self.film_fades());
+        // Effects panel, which is a clip's), folded, a line at the foot:
+        // the film's, not the join's (the review, 2026-11-27).
+        let open = self.film_fades_open;
+        let fold = button(text(if open { "▾ The film's start and end" } else { "▸ The film's start and end" }).size(13)).style(button::text).padding([4, 0]).on_press(Message::FilmFadesFold);
+        body = body.push(rule::horizontal(1)).push(fold);
+        if open {
+            body = body.push(self.film_fades());
+        }
         container(scrollable(body.padding(12))).width(if self.transitions_wide { WIDE } else { WIDTH }).height(Length::Fill).into()
     }
 
@@ -280,7 +293,7 @@ impl App {
         let tabs = KINDS.map(|(name, about, kind)| {
             let open = kind == Some(self.transitions_tab);
             let label = text(name).size(13).center().style(if kind.is_some() { text::default } else { text::secondary });
-            let tab = button(label).width(Length::Fill).padding([4, 6]).style(if open { button::primary } else { button::text });
+            let tab = button(label).width(Length::Fill).padding([4, 6]).style(choice(open));
             tip(tab.on_press_maybe(kind.filter(|_| !open).map(Message::TransitionsTab)), text(about), tooltip::Position::Bottom)
         });
         iced::widget::row(tabs).spacing(4).into()
@@ -291,9 +304,12 @@ impl App {
         let at = crate::project::offsets(&self.edit.cuts)[i];
         let n = self.edit.cuts.len();
         let step = |label: &'static str, by: i64, on: bool| button(text(label).size(13)).padding([3, 10]).style(button::secondary).on_press_maybe(on.then_some(Message::TransitionJoin(by)));
+        // Playing it is how a transition is judged: here at the top, not
+        // at the foot of a long tab (the review, 2026-11-27).
+        let play = tip(button(text("▶ Play the join").size(13)).padding([3, 10]).on_press(Message::TransitionPreview), text("From a little before it to a little after, then back"), tooltip::Position::Bottom);
         column![
             text(format!("Join: cut {} → cut {}  ({})", i, i + 1, dailix_sheet::clock(at, 1))).size(14),
-            row![step("◀ Previous", -1, i > 1), step("Next ▶", 1, i + 1 < n)].spacing(8),
+            row![step("◀", -1, i > 1), step("▶", 1, i + 1 < n), iced::widget::space().width(Length::Fill), play].spacing(6).align_y(Alignment::Center),
         ]
         .spacing(6)
         .into()
@@ -304,29 +320,29 @@ impl App {
         let c = &self.edit.cuts[i];
         // A stinger keeps the join plain: an overlap waits till it's off.
         if c.stinger.is_some() {
-            return note("This join has a stinger (the Stingers tab): take it off there for an overlap.").into();
+            return framed("On this join", note("A stinger (the Stingers tab): take it off there for an overlap."));
         }
         let length = if c.crossfade > 0.0 { format!("{:.2} s", c.crossfade) } else { "a cut, no overlap".to_owned() };
-        let mut body = column![length_row(length, Message::TransitionLength), rule::horizontal(1)].spacing(12);
+        // In frames, as the Stingers tab (the review: each tab its own).
+        let mut looks = column![].spacing(12);
         for g in Group::OVERLAP {
-            let looks = Look::OVERLAP.iter().filter(|l| l.group() == g).map(|&l| (l, Message::TransitionLook(Some(l))));
-            body = body.push(column![text(g.name()).size(14), tiles(looks, c.transition)].spacing(6));
+            let these = Look::OVERLAP.iter().filter(|l| l.group() == g).map(|&l| (l, Message::TransitionLook(Some(l))));
+            looks = looks.push(column![text(g.name()).size(13).style(text::secondary), tiles(these, c.transition)].spacing(6));
         }
-        body.push(note("Those marked «soon» play as a dissolve until they're built; the choice is kept with the edit.")).into()
+        column![framed("On this join", length_row(length, Message::TransitionLength)), framed("Looks", looks.push(note("«soon»: a dissolve until built; the choice is kept.")))].spacing(12).into()
     }
 
     fn join_footer(&self) -> Element<'_, Message> {
         let every = match self.transitions_tab {
             Kind::Overlap => "This look, its settings and length on every join of the edit (one undo)",
             Kind::Edges => "This out and in, their settings and lengths, on every join of the edit (one undo)",
-            // One stinger on every join is a template's job, not a button's.
-            Kind::Stingers => return button(text("▶ Play the join")).width(Length::Fill).on_press(Message::TransitionPreview).into(),
+            Kind::Stingers => return iced::widget::space().into(),
         };
         let mut buttons = row![tip(button(text("On every join").size(13)).style(button::secondary).on_press(Message::TransitionAll), text(every), tooltip::Position::Top)].spacing(8);
         if self.transitions_tab == Kind::Overlap {
             buttons = buttons.push(button(text("Remove").size(13)).style(button::secondary).on_press(Message::TransitionRemove));
         }
-        column![button(text("▶ Play the join")).width(Length::Fill).on_press(Message::TransitionPreview), buttons].spacing(8).into()
+        buttons.into()
     }
 
     /// Beside the panel while the look in hand has settings of its own
@@ -357,6 +373,35 @@ pub(super) fn frame_style(theme: &iced::Theme) -> container::Style {
     container::Style { border: iced::Border { color: theme.extended_palette().background.strong.color, width: 1.0, radius: 6.0.into() }, ..container::Style::default() }
 }
 
+/// One of several, the chosen one lit (the review, 2026-11-27: the
+/// theme's primary drew the chosen darker than the rest, so it read as
+/// off — as in Dailix): the chosen in the bright accent, the others
+/// quiet with a hairline; the tabs, the looks, the blends and choices.
+pub(super) fn choice(on: bool) -> impl Fn(&iced::Theme, button::Status) -> button::Style {
+    move |theme, status| {
+        let p = theme.extended_palette();
+        let border = |color, width| iced::Border { color, width, radius: 4.0.into() };
+        if on {
+            button::Style { background: Some(p.primary.strong.color.into()), text_color: p.primary.strong.text, border: border(p.primary.strong.color, 1.0), ..button::Style::default() }
+        } else {
+            let hover = matches!(status, button::Status::Hovered | button::Status::Pressed);
+            let bg = if hover { p.background.strong.color } else { p.background.weak.color.scale_alpha(0.5) };
+            button::Style { background: Some(bg.into()), text_color: p.background.base.text, border: border(p.background.strong.color, 1.0), ..button::Style::default() }
+        }
+    }
+}
+
+/// An action that may not apply yet: plain when it does, plainly greyed
+/// when it doesn't (the review: disabled looked like enabled).
+pub(super) fn action(theme: &iced::Theme, status: button::Status) -> button::Style {
+    let base = button::secondary(theme, status);
+    if status != button::Status::Disabled {
+        return base;
+    }
+    let p = theme.extended_palette();
+    button::Style { background: Some(p.background.weak.color.scale_alpha(0.35).into()), text_color: p.background.base.text.scale_alpha(0.35), ..base }
+}
+
 /// `body` under its `title` in a frame, the panel's width.
 pub(super) fn framed<'a>(title: &'a str, body: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     container(column![text(title).size(14), body.into()].spacing(8)).padding(10).width(Length::Fill).style(frame_style).into()
@@ -372,7 +417,7 @@ pub(super) fn length_row<'a>(length: String, by: impl Fn(i64) -> Message) -> Ele
 pub(super) fn tiles<'a>(looks: impl Iterator<Item = (Look, Message)>, chosen: Option<Look>) -> Element<'a, Message> {
     let tiles = looks.map(|(l, pressed)| {
         let label = if Look::code(Some(l)) == 0 { format!("{} · soon", l.name()) } else { l.name().to_owned() };
-        let tile = button(text(label).size(13)).padding([6, 10]).style(if chosen == Some(l) { button::primary } else { button::secondary }).on_press(pressed);
+        let tile = button(text(label).size(13)).padding([6, 10]).style(choice(chosen == Some(l))).on_press(pressed);
         tip(tile, text(l.about()), tooltip::Position::Left)
     });
     tiles_of(tiles)
@@ -390,7 +435,7 @@ pub(super) fn knob(k: &'static transition::Knob, v: f32, set: fn(&'static str, f
     if !k.choices.is_empty() {
         let options = k.choices.iter().enumerate().map(|(i, &label)| {
             let on = v.round() as usize == i;
-            button(text(label).size(12)).padding([3, 8]).style(if on { button::primary } else { button::secondary }).on_press(set(k.key, i as f32)).into()
+            button(text(label).size(12)).padding([3, 8]).style(choice(on)).on_press(set(k.key, i as f32)).into()
         });
         return column![name, iced::widget::row(options).spacing(4).wrap().vertical_spacing(4)].spacing(6).into();
     }

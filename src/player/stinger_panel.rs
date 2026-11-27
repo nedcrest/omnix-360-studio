@@ -217,7 +217,7 @@ impl App {
         packs.dedup();
         let tab = |label: String, p: Option<String>| -> Element<'_, Message> {
             let on = self.stinger_pack == p;
-            button(text(label).size(12)).padding([3, 8]).style(if on { button::primary } else { button::text }).on_press(Message::Stinger(StingerMsg::Pack(p))).into()
+            button(text(label).size(12)).padding([3, 8]).style(super::transitions_panel::choice(on)).on_press(Message::Stinger(StingerMsg::Pack(p))).into()
         };
         row(std::iter::once(tab("All".to_owned(), None)).chain(packs.into_iter().map(|p| tab(p.clone(), Some(p))))).spacing(4).wrap().into()
     }
@@ -275,10 +275,13 @@ impl App {
         let picked = self.stinger_pick.as_deref();
         let line = |(_, name, s): (usize, &'_ str, &'_ Stinger)| -> Element<'_, Message> {
             let pack = s.file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-            let body = row![text(format!("✦ {name}")).size(13).width(Length::Fill), text(format!("{:.1} s", s.len())).size(12), text(pack).size(11).style(text::secondary).width(Length::FillPortion(1))].spacing(8).align_y(iced::Alignment::Center);
-            button(body).padding([4, 6]).width(Length::Fill).style(if picked == Some(name) { button::secondary } else { button::text }).on_press(to(StingerMsg::Pick(name.to_owned()))).into()
+            let on = picked == Some(name);
+            let body = row![text("✦").size(13).color(super::timeline::TRANSITION), text(name.to_owned()).size(13).width(Length::Fill), text(format!("{:.1} s", s.len())).size(12), text(pack).size(11).style(text::secondary).width(Length::FillPortion(1))].spacing(8).align_y(iced::Alignment::Center);
+            button(body).padding([4, 6]).width(Length::Fill).style(super::transitions_panel::choice(on)).on_press(to(StingerMsg::Pick(name.to_owned()))).into()
         };
-        let list = iced::widget::scrollable(column(shown.into_iter().map(line)).spacing(2)).height(Length::Fixed(if self.transitions_wide { 420.0 } else { 220.0 }));
+        // As tall as its lines, up to a limit: no empty well under three.
+        let most = if self.transitions_wide { 420.0 } else { 220.0 };
+        let list = iced::widget::container(iced::widget::scrollable(column(shown.into_iter().map(line)).spacing(2))).max_height(most);
         let k = picked.and_then(|p| self.stinger_templates.iter().position(|(n, _)| n == p));
         let ways = put_buttons(k.map(|k| to(StingerMsg::Saved(k, false))), k.map(|k| to(StingerMsg::Saved(k, true))));
         let mut col = column![].spacing(8);
@@ -296,18 +299,18 @@ impl App {
     fn stinger_settings<'a>(&'a self, s: &'a Stinger) -> Element<'a, Message> {
         let to = |m: StingerMsg| Message::Stinger(m);
         let name = s.file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-        let blends = row(Blend::ALL.map(|b| button(text(b.name()).size(12)).padding([3, 6]).style(if b == s.blend { button::primary } else { button::secondary }).on_press(to(StingerMsg::Blend(b))).into())).spacing(4);
+        let blends = row(Blend::ALL.map(|b| button(text(b.name()).size(12)).padding([3, 8]).style(super::transitions_panel::choice(b == s.blend)).on_press(to(StingerMsg::Blend(b))).into())).spacing(4);
         let at_playhead = tip(button(text("At the player's playhead").size(12)).style(button::text).on_press(to(StingerMsg::CutAtPlayhead)), text("Where the bin's player stands in this video: its brightest frame, say"), tooltip::Position::Top);
         let frames = (s.cut_at * self.frame_len().recip()).round();
         column![
-            text(format!("✦ {name}  ·  {:.2} s", s.len())).size(15),
+            row![text("✦").size(15).color(super::timeline::TRANSITION), text(format!("{name}  ·  {:.2} s", s.len())).size(15)].spacing(6),
             quiet(format!("{:.2}-{:.2} s of its file", s.start, s.end)),
             tip(text(format!("Cut point: {:.2} s in (frame {frames:.0})", s.cut_at)).size(13), text("Where the picture under it switches from the cut before to the cut after"), tooltip::Position::Left),
             slider(0.0..=s.len().max(0.01), s.cut_at, |t| Message::Stinger(StingerMsg::CutAt(t))).step(0.01).on_release(to(StingerMsg::Done)),
             at_playhead,
             text("Blend").size(13),
             blends,
-            button(text("Take it off").size(13)).style(button::secondary).width(Length::Shrink).on_press(to(StingerMsg::TakeOff)),
+            button(text("Take it off").size(13)).style(super::transitions_panel::action).width(Length::Shrink).on_press(to(StingerMsg::TakeOff)),
         ]
         .spacing(6)
         .into()
@@ -319,12 +322,19 @@ impl App {
         if !s.sound {
             return quiet("It has no sound".to_owned()).into();
         }
-        let said = if s.muted { "Muted on this join".to_owned() } else { format!("Level: {:+.1} dB", s.level) };
-        column![
-            text(said).size(13),
-            slider(crate::stinger::LEVEL.0..=crate::stinger::LEVEL.1, s.level, |v| Message::Stinger(StingerMsg::Level(v))).step(0.5).on_release(to(StingerMsg::Done)),
-            button(text(mute_label(s.muted)).size(12)).style(button::text).on_press_maybe(self.join_index().map(|i| to(StingerMsg::Mute(i, !s.muted)))),
-        ]
+        // On or off as a switch, not a line of text that reads as a label
+        // (the review, 2026-11-27); the level only while it's heard.
+        let join = self.join_index();
+        let heard = iced::widget::toggler(!s.muted).label("Heard on this join").text_size(13).on_toggle_maybe(join.map(|i| move |on: bool| Message::Stinger(StingerMsg::Mute(i, !on))));
+        let level = slider(crate::stinger::LEVEL.0..=crate::stinger::LEVEL.1, s.level, |v| Message::Stinger(StingerMsg::Level(v))).step(0.5).on_release(to(StingerMsg::Done));
+        let mut col = column![
+            heard,
+            text(if s.muted { "Muted here; heard where else it's put".to_owned() } else { format!("Level: {:+.1} dB", s.level) }).size(13).style(if s.muted { text::secondary } else { text::default }),
+        ];
+        if !s.muted {
+            col = col.push(level);
+        }
+        col
         .spacing(6)
         .into()
     }
@@ -360,7 +370,7 @@ pub(super) fn mute_label(muted: bool) -> &'static str {
 /// the join as its transition, or into the edit between the two cuts.
 /// The same pair for a new one and a saved one.
 pub(super) fn put_buttons<'a>(over: Option<Message>, insert: Option<Message>) -> Element<'a, Message> {
-    let way = |label: &'static str, msg: Option<Message>| button(text(label).size(13)).width(Length::Fill).style(button::secondary).on_press_maybe(msg);
+    let way = |label: &'static str, msg: Option<Message>| button(text(label).size(13)).width(Length::Fill).style(super::transitions_panel::action).on_press_maybe(msg);
     column![way("As the join's transition — the edit keeps its length", over), way("Insert into the edit — it grows by the stinger", insert)].spacing(4).into()
 }
 

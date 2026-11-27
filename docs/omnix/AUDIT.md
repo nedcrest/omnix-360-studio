@@ -1,5 +1,39 @@
 # Audits — the lists to work off
 
+## Small audit of 2026-11-27 (the stinger workflow — bin tabs, cutting in the bin player, the saved list, fit / trim / run over, removal everywhere; crash log, export progress, licence lines)
+
+Two reviews: Omnix `75991ad..61c0baa` (36 commits), Dailix
+`b53d6d9..d98b717`. Tests and clippy clean in both (Omnix's 17 old
+warnings in untouched files). Each bug failed a scratch test first.
+
+Fixed, a commit and a test each:
+- Muting (or a blend or level change on) a stinger its cuts outgrew
+  moved its cut point; `CutOp::Stinger` took any over-long stinger onto
+  a join that held one — `stinger::place`, one tested rule (`1e1e45c`).
+- A stinger template trimmed when put on wasn't found for removal
+  («on 0 joins») — `used_on` matches the file within its span
+  (`210f3f4`).
+- `CutOp::Template` dropped its stinger's «trimmed to fit» (`d50eb0b`).
+- Dailix: a `LICENSES.md` not in UTF-8 was taken as empty and written
+  over — `read_list` (Dailix `66c3e81`).
+- Help text on the bin's Stingers tab and the empty «On this join»
+  (`dc50557`); the layout docs and OPS-API name the new modules and the
+  stinger ops (`bb1f8dd`).
+
+Plausible, not run:
+- `Edit::drop_sphere_views` mends outside undo: an undo to a step
+  before it brings the sphere keys back till the clip opens again.
+- On the Stingers tab, «Choose a video…» on a trip's own clip: I/O go
+  through `set_segment`, so cutting a stinger also marks that clip in
+  the trip's contact sheet.
+- `StingerMsg::Saved(k, _)` is an index into `stinger_templates`; a
+  re-read between the drawing and the click could put another on. Name
+  it instead.
+
+Core API gaps — when a feature needs them:
+- No command removes a template or a saved stinger from the library
+  (`template::remove` is the window's alone); `looks` lists them only.
+
 ## Small audit of 2026-11-26 (stinger mute, saved stingers, transitions picked on their lane, outside material's new layout, licences filled in, video quality)
 
 Two reviews: Omnix `bb7991d..0c881da`, Dailix `3fa0afb..b53d6d9`.

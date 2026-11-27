@@ -66,12 +66,14 @@ impl Template {
     /// (the same look, as long). Asked about before it's removed (gap
     /// 130: placed joins keep a copy, the user didn't expect it).
     pub fn used_on(&self, cuts: &[Cut]) -> Vec<usize> {
-        let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
         (1..cuts.len())
             .filter(|&i| {
                 let c = &cuts[i];
                 match (&self.stinger, &self.overlap) {
-                    (Some(s), _) => c.stinger.as_ref().is_some_and(|t| t.file == s.file && near(t.start, s.start) && near(t.end, s.end)),
+                    // Its stinger, its cut point moved since, or trimmed to
+                    // fit (audit 2026-11-27: a trimmed one was «on 0
+                    // joins»): the same file, within its span.
+                    (Some(s), _) => c.stinger.as_ref().is_some_and(|t| t.file == s.file && t.start >= s.start - 1e-6 && t.end <= s.end + 1e-6),
                     (None, Some(o)) => c.crossfade > 0.0 && near(c.crossfade, o.seconds) && c.transition == o.look,
                     (None, None) => false,
                 }
@@ -84,7 +86,6 @@ impl Template {
     /// edit (the user, 2026-11-27: a stinger removed goes from all).
     pub fn inserted_in(&self, cuts: &[Cut]) -> Vec<usize> {
         let Some(s) = &self.stinger else { return Vec::new() };
-        let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
         (0..cuts.len()).filter(|&i| cuts[i].inserted_stinger && cuts[i].input == s.file && near(cuts[i].start, s.start) && near(cuts[i].end, s.end)).collect()
     }
 
@@ -107,6 +108,11 @@ pub fn library() -> Option<PathBuf> {
 pub fn make_library() -> Result<()> {
     let dir = library().context("no configuration folder (HOME is not set)")?;
     std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))
+}
+
+/// Two times the same (a template's and a join's, as saved).
+fn near(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-6
 }
 
 /// The templates by name, sorted; none if the folder is missing.
@@ -201,6 +207,10 @@ mod tests {
         cuts[3].stinger = Some(crate::stinger::Stinger { end: 2.5, ..leak.clone() });
         let t = Template { stinger: Some(leak), ..Default::default() };
         assert_eq!(t.used_on(&cuts), [1], "the same span, settings moved since; not another span");
+        // Put on trimmed to fit: still its.
+        let mut trimmed_on = cuts.clone();
+        trimmed_on[3].stinger = Some(crate::stinger::trimmed(t.stinger.as_ref().unwrap(), 0.2, 4.0));
+        assert_eq!(t.used_on(&trimmed_on), [1, 3]);
         // Put in between too: a cut of that span.
         let mut put = Cut::new("leaks.mp4".into(), 1.0, 2.0);
         put.inserted_stinger = true;

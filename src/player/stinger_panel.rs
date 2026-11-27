@@ -35,6 +35,11 @@ pub enum StingerMsg {
     TakeOff,
     /// The bin's Stingers tab opened (from the panel's «Cut a new one»).
     OpenPacks,
+    /// Put on the picked join although it's longer than the cuts beside
+    /// it (answered yes to the question).
+    PutOver(Box<Stinger>),
+    /// The question answered no.
+    Kept,
     /// The saved stingers' list narrowed by what's typed; one picked in it.
     Filter(String),
     Pick(String),
@@ -89,8 +94,14 @@ impl App {
                 let tab = self.update(Message::BinView(super::bin_view::BinMsg::Tab(Some(super::bin::BinTab::Stingers))));
                 return Task::batch([open, tab, self.update(Message::BinView(super::bin_view::BinMsg::Show(path, super::bin::Kind::Clip)))]);
             }
-            StingerMsg::PutOn | StingerMsg::Insert => self.stinger_from_source(matches!(msg, StingerMsg::Insert)),
+            StingerMsg::PutOn | StingerMsg::Insert => return self.stinger_from_source(matches!(msg, StingerMsg::Insert)),
             StingerMsg::Name(s) => self.stinger_name = s,
+            StingerMsg::PutOver(s) => {
+                if let Some(cut) = self.join_index().map(|i| self.edit.cuts[i].id) {
+                    self.op(Op::Cut(CutOp::StingerOver { cut, stinger: *s }));
+                }
+            }
+            StingerMsg::Kept => {}
             StingerMsg::Filter(s) => self.stinger_filter = s,
             StingerMsg::Pick(name) => self.stinger_pick = Some(name),
             StingerMsg::Wide(on) => self.transitions_wide = on,
@@ -120,7 +131,7 @@ impl App {
             }
             StingerMsg::Saved(k, insert) => {
                 if let Some((_, s)) = self.stinger_templates.get(k) {
-                    self.put_stinger(s.clone(), insert);
+                    return self.put_stinger(s.clone(), insert);
                 }
             }
             StingerMsg::TakeOff => {
@@ -137,9 +148,10 @@ impl App {
     /// The bin player's clip and span (its picked segment, else I to its
     /// playhead: `bin_player::over_span`) as a stinger, screen, its cut
     /// point in its middle: on the join picked, or put in at it.
-    fn stinger_from_source(&mut self, insert: bool) {
-        if let Some(s) = self.source_stinger() {
-            self.put_stinger(s, insert);
+    fn stinger_from_source(&mut self, insert: bool) -> Task<Message> {
+        match self.source_stinger() {
+            Some(s) => self.put_stinger(s, insert),
+            None => Task::none(),
         }
     }
 
@@ -158,15 +170,29 @@ impl App {
     }
 
     /// `stinger` on the join picked, or put in between its cuts.
-    fn put_stinger(&mut self, stinger: Stinger, insert: bool) {
-        let Some(i) = self.join_index() else { return };
+    fn put_stinger(&mut self, stinger: Stinger, insert: bool) -> Task<Message> {
+        let Some(i) = self.join_index() else { return Task::none() };
         let wanted = stinger.cut_at;
+        // Longer than both cuts beside the join: asked, not refused (the
+        // user, 2026-11-27); put, it's drawn red.
+        if !insert
+            && let Err(why) = crate::stinger::fitted(self.edit.cuts[i - 1].edit_len(), self.edit.cuts[i].edit_len(), stinger.cut_at, stinger.len())
+        {
+            return self.ask(super::ask::Ask {
+                title: "The stinger runs over".to_owned(),
+                text: format!("{why}: it will run over the joins next to this one (drawn red). Put it on anyway?"),
+                answers: vec![("Put it on anyway".to_owned(), Message::Stinger(StingerMsg::PutOver(Box::new(stinger))))],
+                cancel: Message::Stinger(StingerMsg::Kept),
+                field: None,
+            });
+        }
         let op = if insert { CutOp::InsertStinger { at: crate::project::offsets(&self.edit.cuts)[i], stinger } } else { CutOp::Stinger { cut: self.edit.cuts[i].id, stinger: Some(stinger) } };
         self.op(Op::Cut(op));
         // Its cut point moved to fit (gap 130): said, not silent.
         if let Some(at) = self.edit.cuts.get(i).and_then(|c| c.stinger.as_ref()).map(|s| s.cut_at).filter(|at| !insert && (at - wanted).abs() > 1e-9) {
             self.save_status = Some(format!("Cut point moved from {wanted:.2} s to {at:.2} s so it fits the cuts beside the join"));
         }
+        Task::none()
     }
 
     /// The join's stinger with one setting changed, inside a drag's step.
@@ -423,6 +449,16 @@ mod tests {
         let _ = app.update(Message::Stinger(StingerMsg::Saved(0, false)));
         assert!(app.edit.cuts[1].stinger.as_ref().is_some_and(|s| (s.cut_at - 0.5).abs() < 1e-9));
         assert!(app.save_status.as_deref().is_some_and(|s| s.contains("moved from 0.70 s to 0.50 s")), "{:?}", app.save_status);
+        // Longer than both cuts: asked first, put on the yes (the user,
+        // 2026-11-27).
+        assert!(app.edit.undo());
+        let long = crate::stinger::Stinger { end: 5.0, ..app.stinger_templates[0].1.clone() };
+        app.stinger_templates[0].1 = long.clone();
+        let _ = app.update(Message::Stinger(StingerMsg::Saved(0, false)));
+        assert!(app.edit.cuts[1].stinger.is_none() && app.asking.is_some(), "asked, not put");
+        app.asking = None;
+        let _ = app.update(Message::Stinger(StingerMsg::PutOver(Box::new(long))));
+        assert_eq!(app.edit.cuts[1].stinger.as_ref().map(|s| s.end), Some(5.0));
     }
 
     /// The user (2026-11-26): a stinger on the lane couldn't be picked

@@ -81,6 +81,10 @@ pub enum CutOp {
     /// on a plain join (no overlap or look there), fitting between the
     /// two cuts (`stinger::fits`).
     Stinger { cut: Id, #[serde(default)] stinger: Option<crate::stinger::Stinger> },
+    /// A stinger over the join before cut `cut` even though it's longer
+    /// than the two cuts beside it: it runs over the joins next to it
+    /// (the user, 2026-11-27: put, after asking, drawn red).
+    StingerOver { cut: Id, stinger: crate::stinger::Stinger },
     /// One of its look's own settings (`Look::knobs`, by key) to `value`;
     /// none: back to the default.
     TransitionKnob { cut: Id, key: String, value: Option<f32> },
@@ -152,7 +156,8 @@ pub const SAME_MARK: f64 = 1.0 / 60.0;
 fn apply_join(p: &mut Project, op: &CutOp) -> Result<Outcome, OpError> {
     match op {
         &CutOp::Transition { cut, look } => transition(p, cut, look),
-        CutOp::Stinger { cut, stinger } => set_stinger(p, *cut, stinger.as_ref()),
+        CutOp::Stinger { cut, stinger } => set_stinger(p, *cut, stinger.as_ref(), false),
+        CutOp::StingerOver { cut, stinger } => set_stinger(p, *cut, Some(stinger), true),
         CutOp::InsertStinger { at, stinger } => insert_stinger(p, *at, stinger),
         CutOp::TransitionKnob { cut, key, value } => {
             let i = find(p, *cut)?;
@@ -192,7 +197,7 @@ pub(super) fn apply(p: &mut Project, op: &CutOp) -> Result<Outcome, OpError> {
             p.cuts[i].speech = on;
             said(format!("cut #{cut}: its own sound {} speech", if on { "is" } else { "isn't" }))
         }
-        CutOp::Transition { .. } | CutOp::Stinger { .. } | CutOp::InsertStinger { .. } | CutOp::TransitionKnob { .. } | CutOp::Edge { .. } | CutOp::EdgeKnob { .. } | CutOp::Template { .. } => apply_join(p, op),
+        CutOp::Transition { .. } | CutOp::Stinger { .. } | CutOp::StingerOver { .. } | CutOp::InsertStinger { .. } | CutOp::TransitionKnob { .. } | CutOp::Edge { .. } | CutOp::EdgeKnob { .. } | CutOp::Template { .. } => apply_join(p, op),
         &CutOp::Style { cut, look } => {
             let i = find(p, cut)?;
             set_style(&mut p.cuts[i].style, look)?;
@@ -478,7 +483,7 @@ fn insert_stinger(p: &mut Project, at: f64, s: &crate::stinger::Stinger) -> Resu
 }
 
 /// `Stinger`: a stinger over the join before cut `cut`, or none.
-fn set_stinger(p: &mut Project, cut: Id, stinger: Option<&crate::stinger::Stinger>) -> Result<Outcome, OpError> {
+fn set_stinger(p: &mut Project, cut: Id, stinger: Option<&crate::stinger::Stinger>, over: bool) -> Result<Outcome, OpError> {
     let i = find(p, cut)?;
     let Some(s) = stinger else {
         p.cuts[i].stinger = None;
@@ -492,7 +497,14 @@ fn set_stinger(p: &mut Project, cut: Id, stinger: Option<&crate::stinger::Stinge
         return Err(OpError::Invalid(format!("cut #{cut}'s join has an overlap or a look: a stinger goes on a plain join")));
     }
     // A cut point that doesn't fit moves to one that does, and says so.
-    let cut_at = crate::stinger::fitted(p.cuts[i - 1].edit_len(), p.cuts[i].edit_len(), s.cut_at, s.len()).map_err(OpError::Invalid)?;
+    // Longer than both cuts: refused, unless asked to run over (`over`),
+    // or it's one already there being changed (its cuts shortened since).
+    let held = over || p.cuts[i].stinger.is_some();
+    let cut_at = match crate::stinger::fitted(p.cuts[i - 1].edit_len(), p.cuts[i].edit_len(), s.cut_at, s.len()) {
+        Ok(at) => at,
+        Err(_) if held => s.cut_at.clamp(0.0, s.len()),
+        Err(why) => return Err(OpError::Invalid(why)),
+    };
     let moved = if (cut_at - s.cut_at).abs() > 1e-9 { format!(" (moved from {:.2} s to fit)", s.cut_at) } else { String::new() };
     p.cuts[i].stinger = Some(crate::stinger::Stinger { cut_at, ..s.clone() });
     said(format!("cut #{cut}: stinger {} {:.2}-{:.2} s on its join, cut point at {cut_at:.2} s{moved}", s.file.file_name().unwrap_or_default().to_string_lossy(), s.start, s.end))
@@ -1088,7 +1100,15 @@ mod tests {
         e.apply(&Op::Cut(CutOp::Crossfade { cut: b, seconds: 1.0 })).unwrap();
         assert!(e.apply(&put(Some(leak.clone()))).is_err(), "not on an overlap");
         e.apply(&Op::Cut(CutOp::Crossfade { cut: b, seconds: 0.0 })).unwrap();
+        e.apply(&put(None)).unwrap();
         assert!(e.apply(&put(Some(Stinger { end: 19.0, ..leak.clone() }))).is_err(), "longer than both cuts");
+        // Asked for, it runs over (the user, 2026-11-27).
+        let long = Stinger { end: 19.0, ..leak.clone() };
+        e.apply(&Op::Cut(CutOp::StingerOver { cut: b, stinger: long.clone() })).unwrap();
+        assert_eq!(e.cuts[1].stinger.as_ref().map(|s| s.end), Some(19.0));
+        // Changed while it runs over: kept, not refused.
+        e.apply(&put(Some(Stinger { cut_at: 1.0, ..long }))).unwrap();
+        e.apply(&put(None)).unwrap();
         // Longer than one: its cut point moved to fit (gap 130), and said.
         let out = e.apply(&put(Some(Stinger { end: 16.0, cut_at: 0.5, ..leak.clone() }))).unwrap();
         assert!((e.cuts[1].stinger.as_ref().unwrap().cut_at - 2.0).abs() < 1e-9 && format!("{out:?}").contains("moved from 0.50 s to fit"), "{out:?}");

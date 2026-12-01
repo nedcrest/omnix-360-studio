@@ -1565,6 +1565,41 @@ was filmed (its name's date, else the file's), with a sidecar; the
 originals only read. The rest of ingest (cards, phones, analysis,
 proxies) stays gap 74.
 
+### 138. No Vulkan adapter: the window says so — small (user, 2026-12-01)
+
+Found writing the guide's «If something goes wrong»: with no Vulkan
+adapter at all the window shows nothing about it, and the export's
+fall-back to the CPU stitcher is said on stderr only. A line in the
+window (and in the export panel when it falls back), with what to
+install; a test that the message is made when no adapter is found.
+
+### 137. A clip whose file moved: find it again (relink) — medium (user, 2026-12-01)
+
+Opening an edit whose clip's file is gone drops its cuts
+(`Project::drop_missing`) and marks the edit unsaved, so saving loses
+them for good. Keep them as missing (drawn so, not played), offer «Find
+the file…» (one file, and the rest by the same folder), and only drop on
+the user's word. An op for the new path, `describe` saying what's
+missing.
+
+### 136. The mix check says when its results are stale — small (user, 2026-12-01)
+
+Switched on again after edits it shows the old measurement as if it
+were current; its marks on the ruler stay after it's off and after
+edits; a long measurement shows no progress. Results tied to the edit's
+version: stale ones greyed with «Measure again», the ruler's marks gone
+when the check is off or the edit changed, a progress line while
+measuring. Also: «Music only -11.4 dB under the voice» — a negative
+«under» reads as over; say it plainly.
+
+### 135. A second voice-over take stays where it was spoken — small (user, 2026-12-01)
+
+Recording again at the same playhead moves the new take, without a
+word, to the nearest free place on the Voice lane (`append_part` →
+`place`), so it no longer lines up with its picture. Put it where it was
+recorded, on a new Voice lane (or over the old take, asked), and say
+where it went.
+
 ### 134. «An effect lane point here»: the right-click menu on the effects' lanes — small (user, 2026-12-01)
 
 Checking 31d, the user asked how effects animate. Two ways exist: an

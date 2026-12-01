@@ -7,17 +7,17 @@ listed what didn't match or may be wrong. Fixed at once: the Play range
 hint (`9eba61b`), four hints (`3ff75f9`). The rest, by where it belongs:
 
 Bugs or likely ones — fix soon:
-- A second voice-over take at the same playhead is moved, without a
+- (gap 135) A second voice-over take at the same playhead is moved, without a
   word, to the nearest free place on the lane (`append_part` → `place`):
   it no longer lines up with its picture.
-- The mix check, switched on again after edits, shows its old results
+- (gap 136) The mix check, switched on again after edits, shows its old results
   with no sign they're stale; its marks on the ruler stay after it's
   off and after edits. A long measurement shows no progress.
 - «Music only -11.4 dB under the voice»: a negative «under» reads as
   over; the wording (and «lower it 26 dB more») needs a look.
-- No Vulkan adapter at all: no message in the window; the export's
+- (gap 138) No Vulkan adapter at all: no message in the window; the export's
   fall-back to the CPU is said on stderr only.
-- A moved clip has no relink: its cuts are dropped and the edit marked
+- (gap 137) A moved clip has no relink: its cuts are dropped and the edit marked
   unsaved, so saving loses them.
 - A voice chosen in Dailix reaches an edit only when Omnix opens it.
 

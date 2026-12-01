@@ -440,7 +440,10 @@ impl App {
         ),
         tip(
             tint_button(Tint::Move, PLAY_RANGE, self.range.map(|_| Message::PlayRange)),
-            text(if self.range.is_some() { "Play the range marked on the ruler once, then back to its start (Shift+Space)" } else { "Play a range: mark one with Shift and a drag on the ruler" }),
+            // Marked on the lanes' empty stretch, shown on the ruler (the
+            // ruler only moves the playhead since 2026-11-11; the guide's
+            // check, 2026-12-01, found this still said «on the ruler»).
+            text(if self.range.is_some() { "Play the range marked (its band on the ruler) once, then back to its start (Shift+Space)" } else { "Play a range: mark one with Shift and a drag on an empty stretch under the lanes (the SOUND strip)" }),
             tooltip::Position::Top,
         ),
         // A fixed width: the digits' widths differ in most fonts (macOS's

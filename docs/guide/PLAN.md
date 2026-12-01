@@ -33,7 +33,7 @@ the session of 2026-11-14):
 - **Alt text** for every picture: its purpose, ≤ 155 characters, a full
   sentence ending in a period, not «Image of…».
 - **One fact, one place**: keys from the shortcuts window
-  (`src/player/shortcuts.rs`), not retyped by hand in three pages; check
+  (`src/keys.rs`, which the shortcuts window and `keys-omnix.md` read), not retyped by hand in three pages; check
   every key and label against the code before it's written (two tooltips
   disagree with the code today, see the end).
 

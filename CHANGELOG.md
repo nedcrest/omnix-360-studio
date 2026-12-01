@@ -14,6 +14,36 @@
 - Layers: what lies over the picture is worked out once for the
   player and the export (overlays, stingers), each with its blend.
 
+- **The speed on the timeline** (gap 31e): a Speed row under Frame,
+  each clip's curve on it; press to put a point and drag it, drag one to
+  move it, right-click to take it away. A clip at normal speed ramps
+  from 1× at its start to the point dragged
+  ([the guide](docs/guide/speed.md)).
+- **Keys where you right-click** (gap 31d): a clip's menu puts, where
+  it was clicked, a speed point, a frame keyframe (an ordinary clip's
+  four Frame lanes; a view keyframe on a 360 clip), a volume point or
+  an effect keyframe; each opens its row, changes nothing till moved,
+  and on a clip with none keys its start too. New pages:
+  [Move the frame](docs/guide/frame.md),
+  [Change a clip's look as it plays](docs/guide/look.md).
+- **A volume line bends** (gap 33h): drag the line between two points
+  and it curves through the pointer, slow then fast or fast then slow;
+  Alt+click makes it straight; the sound and the export follow it
+  ([Shape a clip's volume](docs/guide/volume.md)).
+- **The speed window's own undo**: Ctrl+Z / Ctrl+Shift+Z inside it, a
+  point put and dragged one step; a point's kind says it shapes the line
+  to its right.
+- **The bin in tabs** (gap 130): All, Footage, Sound and music,
+  Pictures, Stingers; stingers are cut in the bin's player (Start, End,
+  Cut point, Save as a stinger) and listed with their pack; a stinger
+  that runs past a cut asks to be trimmed or to run over, and a saved
+  one can be removed from everywhere.
+- **The export's progress** in the Export panel too, not only in the
+  top bar.
+- **A crash leaves a report** in the cache folder's `crash.log`.
+- **Faster on speed ramps**: a clip on a ramp with its Speed or Frame
+  rows open played at a few frames a second; finding a ramp's clip time
+  is now ~7× faster and the curves are drawn in one pass.
 - **Video on the overlay lane** (gap 4): an ordinary video lies over the
   picture, muted, as a cutaway (B-roll) or, sized down, a picture in the
   picture. **Q** in the bin's player lays its picked segment at the

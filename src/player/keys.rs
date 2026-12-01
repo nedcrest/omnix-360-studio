@@ -90,7 +90,7 @@ impl App {
     /// A key pressed: a window open takes it first, then the editing
     /// keys, then the rest by name or letter.
     pub(super) fn key(&mut self, key: Key, mods: keyboard::Modifiers) -> Task<Message> {
-        if let Some(task) = self.key_in_window(&key).or_else(|| self.key_editing(&key, mods)) {
+        if let Some(task) = self.key_in_window(&key, mods).or_else(|| self.key_editing(&key, mods)) {
             return task;
         }
         match key.as_ref() {
@@ -101,7 +101,7 @@ impl App {
 
     /// A dialog, window or menu open takes the keys: Esc closes it (or
     /// stops a run), the rest wait; F1 the shortcuts.
-    fn key_in_window(&mut self, key: &Key) -> Option<Task<Message>> {
+    fn key_in_window(&mut self, key: &Key, mods: keyboard::Modifiers) -> Option<Task<Message>> {
         let escape = matches!(key.as_ref(), Key::Named(Named::Escape));
         if self.asking.is_some() {
             return Some(if escape { self.cancel_ask() } else { Task::none() });
@@ -111,7 +111,8 @@ impl App {
         }
         // The speed window open: Esc lets it go, Delete takes its point
         // away, Space plays the curve, Home, End and the arrows move its
-        // playhead; the rest wait.
+        // playhead, Ctrl+Z and Ctrl+Shift+Z (Ctrl+Y) its own undo; the
+        // rest wait.
         if self.speed_edit.is_some() {
             return Some(match key.as_ref() {
                 Key::Named(Named::Escape) => self.update(Message::Speed(speed_window::SpeedMsg::Close(false))),
@@ -122,6 +123,8 @@ impl App {
                 Key::Named(Named::End) => self.update(Message::Speed(speed_window::SpeedMsg::Head(f64::INFINITY))),
                 Key::Named(Named::ArrowLeft) => self.update(Message::Speed(speed_window::SpeedMsg::Step(-self.frame_len()))),
                 Key::Named(Named::ArrowRight) => self.update(Message::Speed(speed_window::SpeedMsg::Step(self.frame_len()))),
+                Key::Character(c) if mods.command() && (c.eq_ignore_ascii_case("y") || (c.eq_ignore_ascii_case("z") && mods.shift())) => self.update(Message::Speed(speed_window::SpeedMsg::Redo)),
+                Key::Character(c) if mods.command() && c.eq_ignore_ascii_case("z") => self.update(Message::Speed(speed_window::SpeedMsg::Undo)),
                 _ => Task::none(),
             });
         }

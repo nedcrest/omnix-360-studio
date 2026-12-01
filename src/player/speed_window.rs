@@ -48,6 +48,41 @@ pub struct SpeedEdit {
     /// The cuts' length on the edit when it opened (Space applies the
     /// curve as it plays, so the cuts can't say it).
     pub was: f64,
+    /// The window's own undo, and the point being dragged (a drag is one
+    /// step).
+    pub steps: Steps,
+    pub moving: Option<usize>,
+}
+
+/// The window's own undo and redo, the curve before each change (the
+/// user, 2026-12-01: Ctrl+Z in the window took nothing back — the
+/// project's undo can't, the curve isn't applied till Done).
+#[derive(Default)]
+pub struct Steps {
+    back: Vec<Speed>,
+    on: Vec<Speed>,
+}
+
+impl Steps {
+    /// The curve as it was before a change; what was undone is gone.
+    fn keep(&mut self, was: &Speed) {
+        self.back.push(was.clone());
+        self.on.clear();
+    }
+
+    /// The curve a step back from `now`, if any.
+    fn undo(&mut self, now: &Speed) -> Option<Speed> {
+        let was = self.back.pop()?;
+        self.on.push(now.clone());
+        Some(was)
+    }
+
+    /// The curve undone last, put back.
+    fn redo(&mut self, now: &Speed) -> Option<Speed> {
+        let next = self.on.pop()?;
+        self.back.push(now.clone());
+        Some(next)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -74,6 +109,10 @@ pub enum SpeedMsg {
     Preset(Preset),
     Reset,
     Pitch(bool),
+    /// Ctrl+Z and Ctrl+Shift+Z (Ctrl+Y) in the window: its curve a step
+    /// back or on.
+    Undo,
+    Redo,
 }
 
 /// An ease as the window names it.
@@ -421,7 +460,9 @@ impl App {
         let picked: Element<'_, Message> = match key {
             Some(k) => row![
                 text(format!("Point  {:.2}×  at {:.2} s", k.rate, k.t)).size(13),
-                pick_list(&EaseChoice::ALL[..], Some(EaseChoice(k.ease)), move |e| m(SpeedMsg::Ease(e))).text_size(13),
+                // Which way the line runs: from this point to the next, on
+                // its right (the user, 2026-12-01, asked to be told).
+                tip(pick_list(&EaseChoice::ALL[..], Some(EaseChoice(k.ease)), move |e| m(SpeedMsg::Ease(e))).text_size(13), text("How the curve runs from this point to the next one, on its right"), tooltip::Position::Top),
                 tip(button(text("Delete").size(13)).style(button::secondary).on_press(m(SpeedMsg::Remove)), text("Or right-click the point"), tooltip::Position::Top),
             ]
             .spacing(10)
@@ -468,53 +509,91 @@ impl App {
                 edit.head = t;
             }
         }
-        let Some(edit) = self.speed_edit.as_mut() else { return };
-        let length = offsets(&edit.spans).last().copied().unwrap_or(0.0);
-        let mut look = None;
-        match message {
-            SpeedMsg::Toggle => {}
-            SpeedMsg::Open(_) => {}
-            SpeedMsg::Close(apply) => return self.close_speed(apply),
-            SpeedMsg::Head(t) => look = Some(t.clamp(0.0, length)),
-            // On by edit seconds: a frame of the edit, at its speed there.
-            SpeedMsg::Step(secs) => look = Some(edit.draft.clip_after(edit.head, secs).clamp(0.0, length)),
-            SpeedMsg::Put(t, r) => {
-                let ease = edit.picked.and_then(|k| edit.draft.keys.get(k)).map_or(Ease::Smooth, |k| k.ease);
-                edit.picked = Some(edit.draft.put_key(t, r, ease));
-                look = Some(t);
-            }
-            SpeedMsg::Pick(k) => {
-                edit.picked = Some(k);
-                look = edit.draft.keys.get(k).map(|k| k.t);
-            }
-            SpeedMsg::Move(k, t, r) => {
-                edit.draft.move_key(k, t.clamp(0.0, length), r);
-                look = edit.draft.keys.get(k).map(|k| k.t);
-            }
-            SpeedMsg::Remove => {
-                if let Some(k) = edit.picked.take() {
-                    edit.draft.remove_key(k);
-                }
-            }
-            SpeedMsg::RemoveAt(k) => {
-                edit.draft.remove_key(k);
-                edit.picked = None;
-            }
-            SpeedMsg::Ease(e) => {
-                if let Some(k) = edit.picked.and_then(|k| edit.draft.keys.get_mut(k)) {
-                    k.ease = e.0;
-                }
-            }
-            SpeedMsg::Preset(p) => (edit.draft, edit.picked) = (Speed::preset(p, (0.0, length), edit.draft.tape), None),
-            SpeedMsg::Reset => (edit.draft, edit.picked) = (Speed { tape: edit.draft.tape, ..Speed::default() }.for_editing(0.0), None),
-            SpeedMsg::Pitch(tape) => edit.draft.tape = tape,
+        if let SpeedMsg::Close(apply) = message {
+            return self.close_speed(apply);
         }
-        if let Some(t) = look {
+        let Some(edit) = self.speed_edit.as_mut() else { return };
+        if let Some(t) = change_draft(edit, message) {
             edit.head = t;
             self.show_footage(t, playing.is_some() && moves_head);
         }
     }
+}
 
+/// A message's change to the window's curve, kept for its undo first (a
+/// point put and dragged, or dragged, one step); where the picture goes.
+fn change_draft(edit: &mut SpeedEdit, message: SpeedMsg) -> Option<f64> {
+    let length = offsets(&edit.spans).last().copied().unwrap_or(0.0);
+    let changes = match &message {
+        SpeedMsg::Put(..) | SpeedMsg::RemoveAt(_) | SpeedMsg::Preset(_) | SpeedMsg::Reset | SpeedMsg::Pitch(_) => true,
+        SpeedMsg::Remove | SpeedMsg::Ease(_) => edit.picked.is_some(),
+        SpeedMsg::Move(k, ..) => edit.moving != Some(*k),
+        _ => false,
+    };
+    if changes {
+        edit.steps.keep(&edit.draft);
+    }
+    edit.moving = None;
+    match message {
+        SpeedMsg::Toggle | SpeedMsg::Open(_) | SpeedMsg::Close(_) => None,
+        SpeedMsg::Head(t) => Some(t.clamp(0.0, length)),
+        // On by edit seconds: a frame of the edit, at its speed there.
+        SpeedMsg::Step(secs) => Some(edit.draft.clip_after(edit.head, secs).clamp(0.0, length)),
+        SpeedMsg::Put(t, r) => {
+            let ease = edit.picked.and_then(|k| edit.draft.keys.get(k)).map_or(Ease::Smooth, |k| k.ease);
+            edit.picked = Some(edit.draft.put_key(t, r, ease));
+            edit.moving = edit.picked;
+            Some(t)
+        }
+        SpeedMsg::Pick(k) => {
+            edit.picked = Some(k);
+            edit.draft.keys.get(k).map(|k| k.t)
+        }
+        SpeedMsg::Move(k, t, r) => {
+            edit.draft.move_key(k, t.clamp(0.0, length), r);
+            edit.moving = Some(k);
+            edit.draft.keys.get(k).map(|k| k.t)
+        }
+        SpeedMsg::Remove => {
+            if let Some(k) = edit.picked.take() {
+                edit.draft.remove_key(k);
+            }
+            None
+        }
+        SpeedMsg::RemoveAt(k) => {
+            edit.draft.remove_key(k);
+            edit.picked = None;
+            None
+        }
+        SpeedMsg::Ease(e) => {
+            if let Some(k) = edit.picked.and_then(|k| edit.draft.keys.get_mut(k)) {
+                k.ease = e.0;
+            }
+            None
+        }
+        SpeedMsg::Preset(p) => {
+            (edit.draft, edit.picked) = (Speed::preset(p, (0.0, length), edit.draft.tape), None);
+            None
+        }
+        SpeedMsg::Reset => {
+            (edit.draft, edit.picked) = (Speed { tape: edit.draft.tape, ..Speed::default() }.for_editing(0.0), None);
+            None
+        }
+        SpeedMsg::Pitch(tape) => {
+            edit.draft.tape = tape;
+            None
+        }
+        SpeedMsg::Undo | SpeedMsg::Redo => {
+            let back = if matches!(message, SpeedMsg::Undo) { edit.steps.undo(&edit.draft) } else { edit.steps.redo(&edit.draft) };
+            if let Some(curve) = back {
+                (edit.draft, edit.picked) = (curve, None);
+            }
+            None
+        }
+    }
+}
+
+impl App {
     /// Each tick while the window plays: past its cuts (into the next
     /// cut on the edit), paused at their end, the window's playhead there.
     pub(super) fn speed_tick(&mut self) {
@@ -604,7 +683,7 @@ impl App {
         let spans: Vec<(f64, f64)> = cuts.iter().map(|c| (c.start, c.end)).collect();
         let draft = joined(&cuts.iter().map(|c| &c.speed).collect::<Vec<_>>(), &spans);
         let was = cuts.iter().map(|c| c.edit_len()).sum();
-        self.speed_edit = Some(SpeedEdit { cuts: cuts.iter().map(|c| c.id).collect(), spans, draft, picked: None, head: 0.0, was });
+        self.speed_edit = Some(SpeedEdit { cuts: cuts.iter().map(|c| c.id).collect(), spans, draft, picked: None, head: 0.0, was, steps: Steps::default(), moving: None });
         // One undo step for all the window does, played or applied.
         self.edit.commit();
         self.edit.begin();
@@ -722,6 +801,37 @@ mod tests {
         let c = &app.edit.cuts[0];
         assert!(app.speed_edit.is_none() && c.speed.keys.len() >= 4 && c.speed.tape && c.edit_len() > 2.0);
         assert!(app.edit.undo() && app.edit.cuts[0].speed.is_default(), "one step");
+    }
+
+    /// The window's own undo: a point put and dragged is one step, a
+    /// drag of another the next; Ctrl+Shift+Z puts it back; a change after
+    /// an undo drops what was undone; Done applies as one project step.
+    #[test]
+    fn the_window_undoes_its_own_steps() {
+        let mut app = app();
+        let id = app.edit.cuts[0].id;
+        let speed = |m| Message::Speed(m);
+        let _ = app.update(speed(SpeedMsg::Open(id)));
+        let keys = |app: &App| app.speed_edit.as_ref().unwrap().draft.keys.clone();
+        let start = keys(&app);
+        let _ = app.update(speed(SpeedMsg::Put(1.0, 2.0)));
+        let _ = app.update(speed(SpeedMsg::Move(1, 1.2, 2.5)));
+        let _ = app.update(speed(SpeedMsg::Move(1, 1.4, 3.0)));
+        let put = keys(&app);
+        let _ = app.update(speed(SpeedMsg::Pick(1)));
+        let _ = app.update(speed(SpeedMsg::Move(1, 1.5, 1.5)));
+        let _ = app.update(speed(SpeedMsg::Undo));
+        assert_eq!(keys(&app), put, "the second drag, one step");
+        let _ = app.update(speed(SpeedMsg::Undo));
+        assert_eq!(keys(&app), start, "the point put and dragged, one step");
+        let _ = app.update(speed(SpeedMsg::Redo));
+        assert_eq!(keys(&app), put);
+        let _ = app.update(speed(SpeedMsg::Undo));
+        let _ = app.update(speed(SpeedMsg::Preset(Preset::SlowMiddle)));
+        let _ = app.update(speed(SpeedMsg::Redo));
+        assert_ne!(keys(&app), put, "nothing to put back after a change");
+        let _ = app.update(speed(SpeedMsg::Close(true)));
+        assert!(app.edit.undo() && app.edit.cuts[0].speed.is_default(), "Done, one project step");
     }
 
     /// The window's playhead: set from a ruler, kept in the footage, and

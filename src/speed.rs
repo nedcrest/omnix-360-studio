@@ -230,17 +230,45 @@ impl Speed {
     }
 
     /// The clip time `x` in `[a, b]` (one stretch, as `segment_secs`) where
-    /// `secs(x)` reaches `left`: by its rate where held, else by halving.
+    /// `secs(x)` reaches `left`: by its rate where held; in a ramp by
+    /// Newton's steps (`secs` grows by 1/rate a clip second), kept inside
+    /// a bracket that halves when a step would leave it. Halving alone took
+    /// 60 integrations, 177 µs a call, and the timeline asked hundreds a
+    /// frame (the user, 2026-12-01: playing slowed to 5 fps).
     fn solve(&self, (a, b): (f64, f64), left: f64, secs: impl Fn(f64) -> f64, held: f64) -> f64 {
         if self.ramp_at((a + b) / 2.0).is_none() {
             return held;
         }
         let (mut lo, mut hi) = (a, b);
+        let mut x = held.clamp(a, b);
         for _ in 0..60 {
-            let mid = (lo + hi) / 2.0;
-            if secs(mid) < left { lo = mid } else { hi = mid }
+            let off = secs(x) - left;
+            if off.abs() < 1e-12 || hi - lo < 1e-13 {
+                break;
+            }
+            if off < 0.0 { lo = x } else { hi = x }
+            let next = x - off * self.rate_at(x);
+            x = if next > lo && next < hi { next } else { (lo + hi) / 2.0 };
         }
-        (lo + hi) / 2.0
+        x
+    }
+
+    /// Clip times from `a` to `b` about `step` edit seconds apart, each with
+    /// the edit seconds from `a`: a curve drawn along the edit walks its
+    /// clip once instead of solving each pixel back to clip time.
+    pub fn walk(&self, a: f64, b: f64, step: f64) -> Vec<(f64, f64)> {
+        let mut points = vec![(a, 0.0)];
+        if b <= a || step <= 0.0 {
+            return points;
+        }
+        let (mut t, mut secs) = (a, 0.0);
+        while t < b {
+            let next = (t + step * self.rate_at(t)).min(b);
+            secs += self.edit_secs(t, next);
+            t = next;
+            points.push((t, secs));
+        }
+        points
     }
 
     /// The edit seconds reading the clip from `a` to `b` takes; less than
@@ -441,6 +469,25 @@ pub fn changed(mut speed: Speed, change: SpeedPoint) -> Vec<SpeedKey> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The timeline's walk agrees with `edit_secs` and ends at `b`; a ramp's
+    /// clip time is found back exactly, fast (it was 177 µs a call).
+    #[test]
+    fn a_ramp_is_walked_and_solved_fast() {
+        let s = Speed { keys: vec![SpeedKey { t: 6.886, rate: 1.0, ease: Ease::Smooth }, SpeedKey { t: 7.85, rate: 2.873, ease: Ease::Smooth }, SpeedKey { t: 9.779, rate: 1.403, ease: Ease::Smooth }], tape: false };
+        let walk = s.walk(6.886, 10.17, 0.01);
+        assert_eq!(walk.last().unwrap().0, 10.17);
+        assert!(walk.iter().all(|&(t, secs)| (s.edit_secs(6.886, t) - secs).abs() < 1e-9));
+        let started = std::time::Instant::now();
+        for k in 0..200 {
+            let dt = 1.8 * k as f64 / 200.0;
+            let t = s.clip_after(6.886, dt);
+            assert!((s.edit_secs(6.886, t) - dt).abs() < 1e-9, "{dt}");
+            let back = s.clip_after(t, -dt);
+            assert!((back - 6.886).abs() < 1e-9, "{dt}: {back}");
+        }
+        assert!(started.elapsed().as_millis() < 500, "{:?} for 400 (halving: ~70 ms in release, seconds in debug)", started.elapsed());
+    }
 
     #[test]
     fn a_point_put_on_a_new_curve_and_dragged_ramps_to_it() {

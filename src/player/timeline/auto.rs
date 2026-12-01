@@ -440,12 +440,16 @@ impl Lanes<'_> {
     #[allow(clippy::too_many_arguments)]
     fn draw_clip(&self, frame: &mut Frame, i: usize, o: &Owner, clip: &AutoClip, (l, r): (f32, f32), b: Rectangle, scale: (f64, f64)) {
         self.clip_block(frame, i, (l, r));
+        // Its owner's time walked once (`Speed::walk`): solving each pixel
+        // back to a ramp's clip time slowed playing to 5 fps (2026-12-01).
+        let (from, to) = (self.t.t(l, b), self.t.t(r, b));
+        let per_px = (to - from) / f64::from((r - l).max(1.0));
+        let a = self.own_time(o, l, b);
+        let (at, points) = (o.edit(a), o.speed.walk(a, self.own_time(o, r, b), 3.0 * per_px));
         let curve = Path::new(|p| {
-            let mut x = l;
-            while x <= r {
-                let y = self.y_on(i, scale, clip.value_at(self.own_time(o, x, b)));
-                if x == l { p.move_to(Point::new(x, y)) } else { p.line_to(Point::new(x, y)) }
-                x += 3.0;
+            for (k, &(t, secs)) in points.iter().enumerate() {
+                let point = Point::new(self.t.x(at + secs, b), self.y_on(i, scale, clip.value_at(t)));
+                if k == 0 { p.move_to(point) } else { p.line_to(point) }
             }
         });
         frame.stroke(&curve, Stroke::default().with_width(1.5).with_color(EFFECT_MARK));

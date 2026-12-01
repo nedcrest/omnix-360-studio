@@ -125,19 +125,23 @@ impl Timeline {
         }
     }
 
-    /// One cut's curve over its stretch, every few pixels, and its points.
+    /// One cut's curve over its stretch, every few pixels (its clip walked
+    /// once, `Speed::walk`), and its points.
     fn draw_speed_curve(&self, frame: &mut Frame, b: Rectangle, c: &Block, ink: iced::Color) {
         let (l, r) = (self.x(c.from, b).max(HEAD), self.x(c.from + c.len(), b).min(b.width));
         if r <= l {
             return;
         }
         let colour = if c.cut.speed.is_normal() { ink.scale_alpha(0.35) } else { SPEED_INK };
+        let (from, to) = (self.t(l, b), self.t(r, b));
+        let per_px = (to - from) / f64::from(r - l);
+        let (a, z) = (c.clip(from).clamp(c.cut.start, c.cut.end), c.clip(to).clamp(c.cut.start, c.cut.end));
+        let at = c.at(a);
+        let points = c.cut.speed.walk(a, z, 3.0 * per_px);
         let line = Path::new(|p| {
-            let mut x = l;
-            p.move_to(Point::new(x, self.speed_y(c.cut.speed.rate_at(c.clip(self.t(x, b))))));
-            while x < r {
-                x = (x + 3.0).min(r);
-                p.line_to(Point::new(x, self.speed_y(c.cut.speed.rate_at(c.clip(self.t(x, b))))));
+            for (k, &(t, secs)) in points.iter().enumerate() {
+                let point = Point::new(self.x(at + secs, b), self.speed_y(c.cut.speed.rate_at(t)));
+                if k == 0 { p.move_to(point) } else { p.line_to(point) }
             }
         });
         frame.stroke(&line, Stroke::default().with_width(1.5).with_color(colour));

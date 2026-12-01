@@ -13,6 +13,9 @@
 # How-to guides
 
 - [Change a clip's speed](speed.md)
+- [Shape a clip's volume](volume.md)
+- [Move the frame over an ordinary clip](frame.md)
+- [Change a clip's look as it plays](look.md)
 - [Lay a video over the picture](cutaway.md)
 - [Bring in outside material](outside.md)
 - [Put a stinger on a join](stingers.md)

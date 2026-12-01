@@ -72,6 +72,27 @@ line at each join; **Done** gives each clip its part.
 **Cancel** or **Esc** closes the window and leaves the clips as they
 were, even if you played them at the new speed.
 
+## On the timeline: the Speed row
+
+The same points can be put and dragged on the timeline, without the
+window. Under the **Frame** row, the **Speed** row says how many clips
+play at another speed and names each («2×», «speed curve»).
+
+1. Select **▸ Speed** to open the row: a line at 1× across the film,
+   each clip's curve over it.
+2. Press on a clip's curve and drag: a point is put there and follows
+   the pointer. Up is faster, down slower; the clip gets shorter or
+   longer as you drag.
+3. Drag a point to move it; right-click it to take it away.
+
+A clip at normal speed gets a point at its start too, so the curve
+ramps from 1× to the one you drag. Or right-click the clip on **Video**
+and select **A speed point here**: a point at 1× where you clicked,
+the row opened, nothing changed till you drag it. **Ctrl+Z** takes back
+one point or one drag.
+
+![The Speed row open under the clips: the second clip's curve rising from 1× to a peak and easing back, three points on it; the clip, «speed curve», shorter on the timeline.](img/omnix-speed-row.png)
+
 ## Good to know
 
 - The clip's keyframes, markers and volume points stay on the same

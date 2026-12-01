@@ -47,6 +47,8 @@
 | drag a fade knob | fade in / out |
 | Ctrl+click a sound | a volume point there |
 | Ctrl+click a point | take it away |
+| drag the volume line between two points | bend it through the pointer (a click: a point there) |
+| Alt+click a bent stretch | straight again |
 | drag a level tag | the clip's own level; double-click: back to normal |
 | right-click | the sound or overlay menu |
 | drag a diamond or mark | move the keyframe in time |

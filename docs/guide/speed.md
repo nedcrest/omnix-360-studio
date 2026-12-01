@@ -53,9 +53,11 @@ rushes past where the curve is high.
   **End** take it to the start and the end, **←** and **→** a frame at
   a time.
 - **A point**: select it to see its speed and where it is. Under the
-  curve, choose how it goes on to the next point: **Step to the next**
-  (the speed jumps there), **Even ramp** or **Smooth ramp**. Right-click
-  a point, or press **Delete**, to take it away.
+  curve, choose how the line runs from it to the next point, on its
+  right: **Step to the next** (the speed holds, then jumps there),
+  **Even ramp** or **Smooth ramp**. Right-click a point, or press
+  **Delete**, to take it away. **Ctrl+Z** takes the window's last change
+  back (a point put and dragged is one), **Ctrl+Shift+Z** puts it back.
 - **At the right**: the clip's length, its length on the edit now and
   before, and the playhead. **Slow in the middle** and **Ramp to the
   cut** put ready-made curves; **Reset to 1×** clears it.

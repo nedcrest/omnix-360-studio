@@ -417,7 +417,7 @@ impl App {
         let right = row![self.zoom_group(open, compact), separator()]
         .push(group("Sound", open, tip(
             tint_button(Tint::Sound, if self.muted { SPEAKER_MUTED } else { SPEAKER }, Some(Message::AudioPanel)),
-            text(if self.side == Some(Side::Audio) { "Close the Audio panel" } else { "Audio: listening volume and the mix levels (M mutes)" }),
+            text(if self.side == Some(Side::Audio) { "Close the Audio panel" } else { "Audio: listening volume and the mix levels (Shift+M mutes)" }),
             tooltip::Position::Top,
         )))
         .spacing(12)

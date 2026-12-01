@@ -56,7 +56,7 @@ impl App {
         let clips = column![
             tip(
                 checkbox(self.export_clips).label("A file per cut").on_toggle(Message::ExportClips),
-                text("For another editor: \"<project> - 001\" and on, into a folder you pick; each music clip as a WAV beside them, unfaded"),
+                text("For another editor: \"<project> - 001\" and on, into a folder you pick; each clip on Music, SFX, SFX 2 and Voice as a WAV beside them, unfaded"),
                 tooltip::Position::Left,
             ),
         ]
@@ -90,7 +90,7 @@ impl App {
                 text("Loudness"),
                 tip(
                     pick_list(Loudness::all(), Some(Loudness(self.export_loudness)), Message::ExportLoudness).text_size(13).width(Length::Fill),
-                    text("The whole film's sound measured after the export and turned up or down to this, peaks held under −1 dBFS; the picture isn't touched. A file per cut is left as mixed"),
+                    text("The whole film's sound measured after the export and turned up or down to this, peaks held under −1.2 dBFS (the limiter's 0.87); the picture isn't touched. A file per cut is left as mixed"),
                     tooltip::Position::Left,
                 ),
             ]

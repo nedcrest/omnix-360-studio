@@ -60,7 +60,7 @@ The choices:
 
 With a target, the sound of the finished film is measured once its
 picture is done, and turned up or down to the target; its peaks are held
-under −1 dBFS. The picture isn't touched. To check the mix before you
+under −1.2 dBFS. The picture isn't touched. To check the mix before you
 export, turn on **Mix check** in the row under the picture.
 
 ## Where the file goes

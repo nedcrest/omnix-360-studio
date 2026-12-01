@@ -1,5 +1,33 @@
 # Audits — the lists to work off
 
+## Small audit of 2026-12-01 (speed window undo, Here menu keys, ramp performance)
+
+Omnix `5a363a3..9ef0a4d` (11 commits); Dailix unchanged. Tests pass,
+clippy's 18 warnings in untouched files. Measured with no bug: `solve`
+(Newton in a halving bracket) over 30 000 random curves agrees with the
+old halving to 4e-12 s, never leaves its bracket, 3.2 steps on average;
+`Speed::walk` ends at `b`, drifts at most 1.3e-7 s over 230 000 points;
+`for_editing`'s eased first key changes no saved curve.
+
+Fixed, a commit and a test each:
+- The speed window: a point put on a normal cut still jumped like a
+  step (`joined`'s first key held); a press by a point already there
+  dragged the next one and made two undo steps (`Speed::key_for`); a
+  change that changed nothing made an undo step (`7d7c866`).
+- «A frame keyframe here» left out a lane with a clip elsewhere on the
+  cut — now `AutoOp::FrameKey`; the menu applies through `Edit::batch`
+  (`aecbb74`).
+- The keys page: the speed window's undo, from `src/keys.rs`
+  (`5fe42d4`).
+
+Waits:
+- The window's key routing (Ctrl+Z in `key_in_window`) is a guard in a
+  match, as its neighbours, not a tested pure function: when
+  `keys.rs`'s window keys are next touched, one table for them.
+- A 600 s ramp's `clip_after` still costs ~3 ms (Simpson in
+  `segment_secs`): fine for the timeline's few calls; a cumulative table
+  if a long ramp is ever scrubbed.
+
 ## Small audit of 2026-11-27 (the stinger workflow — bin tabs, cutting in the bin player, the saved list, fit / trim / run over, removal everywhere; crash log, export progress, licence lines)
 
 Two reviews: Omnix `75991ad..61c0baa` (36 commits), Dailix

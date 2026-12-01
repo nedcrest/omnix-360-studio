@@ -14,10 +14,11 @@ points that move that value.
 1. Right-click the clip on **Video** where the movement should start or
    end, and select **A frame keyframe here**.
 2. The Frame row opens: a point on each of the four lanes there, and at
-   the clip's start and end if it had none. The picture is the same
-   till you move one.
-3. Drag the **Zoom %** point at the clip's end up: the frame zooms in
-   from the point before to it. Drag **Across %** to drift sideways.
+   the clip's start if it had none. The picture is the same till you
+   move one.
+3. Drag the **Zoom %** point you put up: the frame zooms in from the
+   point before to it, and stays after. Drag **Across %** to drift
+   sideways.
 
 The same menu's **Here** group puts the other kinds of key where you
 clicked too: a speed point, a volume point, an effect keyframe (on a

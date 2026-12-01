@@ -75,6 +75,7 @@
 | Space | play the clips at the curve's speed / pause |
 | Home / End | the window's playhead to the start / the end |
 | ← / → | a frame back / on |
+| Ctrl+Z / Ctrl+Shift+Z | the window's own undo / redo (a point put and dragged is one step) |
 | Esc | close it, the clips left as they were |
 
 ## Framing (the Framing switch on)

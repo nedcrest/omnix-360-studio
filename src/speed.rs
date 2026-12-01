@@ -358,13 +358,21 @@ impl Speed {
     /// Where it is now.
     pub fn put_key(&mut self, t: f64, rate: f64, ease: Ease) -> usize {
         let rate = rate.clamp(RANGE.0, RANGE.1);
-        if let Some(i) = self.keys.iter().position(|k| (k.t - t).abs() < KEY_GAP) {
+        let i = self.key_for(t);
+        if self.keys.get(i).is_some_and(|k| (k.t - t).abs() < KEY_GAP) {
             self.keys[i].rate = rate;
-            return i;
+        } else {
+            self.keys.insert(i, SpeedKey { t, rate, ease });
         }
-        let i = self.keys.iter().position(|k| k.t > t).unwrap_or(self.keys.len());
-        self.keys.insert(i, SpeedKey { t, rate, ease });
         i
+    }
+
+    /// Where `put_key` at `t` puts its key: on one already within
+    /// `KEY_GAP`, else in order. A press asks it to hold the point it put
+    /// (audit 2026-12-01: guessing «in order» held the next one when the
+    /// press landed by one already there).
+    pub fn key_for(&self, t: f64) -> usize {
+        self.keys.iter().position(|k| (k.t - t).abs() < KEY_GAP).unwrap_or_else(|| self.keys.iter().position(|k| k.t > t).unwrap_or(self.keys.len()))
     }
 
     /// A key at clip time `t` that leaves the curve as it plays: on a held

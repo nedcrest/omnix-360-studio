@@ -174,6 +174,10 @@ pub(super) fn joined(speeds: &[&Speed], spans: &[(f64, f64)]) -> Speed {
             Some(e) if keys.iter().any(|x| same(x, &e)) => {}
             Some(e) if k == 0 && e.ease != Ease::Hold => keys.push(e),
             Some(e) if !at_start => keys.push(SpeedKey { t: o, rate: s.rate_at(start), ease: e.ease }),
+            // The first cut's start eases to the next, as `for_editing`
+            // does, so a point put after it and dragged ramps (audit
+            // 2026-12-01: in the window it still jumped like a step).
+            None if !at_start && k == 0 => keys.push(SpeedKey { t: o, rate: s.rate_at(start), ease: Ease::Smooth }),
             None if !at_start => keys.push(SpeedKey::held(o, s.rate_at(start))),
             _ => {}
         }
@@ -293,7 +297,7 @@ impl canvas::Program<Message> for Curve<'_> {
                     // A new point, held by the pointer till let go.
                     (mouse::Button::Left, None) => {
                         let t = map.t(p.x);
-                        *hold = Hold::Key(self.draft.keys.iter().position(|k| k.t > t).unwrap_or(self.draft.keys.len()));
+                        *hold = Hold::Key(self.draft.key_for(t));
                         send(SpeedMsg::Put(t, rate(p.y)))
                     }
                     _ => None,
@@ -520,8 +524,9 @@ impl App {
     }
 }
 
-/// A message's change to the window's curve, kept for its undo first (a
-/// point put and dragged, or dragged, one step); where the picture goes.
+/// A message's change to the window's curve, the curve before it kept
+/// for its undo (a point put and dragged, or dragged, one step); where
+/// the picture goes.
 fn change_draft(edit: &mut SpeedEdit, message: SpeedMsg) -> Option<f64> {
     let length = offsets(&edit.spans).last().copied().unwrap_or(0.0);
     let changes = match &message {
@@ -530,9 +535,24 @@ fn change_draft(edit: &mut SpeedEdit, message: SpeedMsg) -> Option<f64> {
         SpeedMsg::Move(k, ..) => edit.moving != Some(*k),
         _ => false,
     };
-    if changes {
-        edit.steps.keep(&edit.draft);
+    let was = changes.then(|| edit.draft.clone());
+    let put = matches!(message, SpeedMsg::Put(..));
+    let look = apply_draft(edit, message, length);
+    // A step only for a change: the same pitch, ease or a refused removal
+    // left Ctrl+Z seeming to do nothing (audit 2026-12-01). A press that
+    // put a point where one was keeps its step: the drag after it is it.
+    if let Some(was) = was {
+        if was != edit.draft || put {
+            edit.steps.keep(&was);
+        } else {
+            edit.moving = None;
+        }
     }
+    look
+}
+
+/// What a message does to the window's curve; where the picture goes.
+fn apply_draft(edit: &mut SpeedEdit, message: SpeedMsg, length: f64) -> Option<f64> {
     edit.moving = None;
     match message {
         SpeedMsg::Toggle | SpeedMsg::Open(_) | SpeedMsg::Close(_) => None,
@@ -832,6 +852,35 @@ mod tests {
         assert_ne!(keys(&app), put, "nothing to put back after a change");
         let _ = app.update(speed(SpeedMsg::Close(true)));
         assert!(app.edit.undo() && app.edit.cuts[0].speed.is_default(), "Done, one project step");
+    }
+
+    /// Audit 2026-12-01: a point put on a normal cut and dragged ramps
+    /// from the start, as on the lane; a press by a point already there
+    /// holds that one (one step); a change that changes nothing is no step.
+    #[test]
+    fn the_window_ramps_holds_the_point_put_and_skips_empty_steps() {
+        let mut app = app();
+        let id = app.edit.cuts[0].id;
+        let speed = |m| Message::Speed(m);
+        let _ = app.update(speed(SpeedMsg::Open(id)));
+        let draft = |app: &App| app.speed_edit.as_ref().unwrap().draft.clone();
+        let _ = app.update(speed(SpeedMsg::Put(1.0, 1.0)));
+        let _ = app.update(speed(SpeedMsg::Move(1, 1.0, 2.0)));
+        let mid = draft(&app).rate_at(0.5);
+        assert!(mid > 1.05 && mid < 1.95, "a ramp from the start, not a step: {mid}");
+        // Pressed by the 1.0 s point: it's the one held and dragged.
+        let d = draft(&app);
+        let held = d.key_for(1.005);
+        let _ = app.update(speed(SpeedMsg::Put(1.005, 0.5)));
+        assert_eq!(app.speed_edit.as_ref().unwrap().picked, Some(held));
+        let _ = app.update(speed(SpeedMsg::Move(held, 1.3, 0.5)));
+        let _ = app.update(speed(SpeedMsg::Undo));
+        assert_eq!(draft(&app), d, "the press and its drag, one step");
+        // The same pitch again: no step to undo.
+        let tape = draft(&app).tape;
+        let _ = app.update(speed(SpeedMsg::Pitch(tape)));
+        let _ = app.update(speed(SpeedMsg::Undo));
+        assert_ne!(draft(&app), d, "Ctrl+Z went to the step before, not an empty one");
     }
 
     /// The window's playhead: set from a ruler, kept in the footage, and

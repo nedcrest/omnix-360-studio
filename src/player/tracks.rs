@@ -141,10 +141,9 @@ impl App {
                 self.sound_menu = None;
                 use crate::model::ops::here::Row;
                 let Some((_, row, ops)) = crate::model::ops::here::at(&self.edit, i, t).into_iter().nth(k) else { return };
-                // A key and the one at the cut's start it needs: one step.
-                self.edit.begin();
-                let done = ops.into_iter().all(|op| self.op(op).is_some());
-                if done { self.edit.commit() } else { self.edit.cancel() }
+                // A key and the one at the cut's start it needs: one step,
+                // all or none, whatever else is open.
+                let done = self.edit.batch(&ops).map_err(|(_, e)| self.error = Some(e.to_string())).is_ok();
                 // Shown where it can be dragged: its row opened.
                 match row {
                     _ if !done => {}

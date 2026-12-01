@@ -44,45 +44,39 @@ pub fn at(p: &Project, i: usize, t: f64) -> Vec<Item> {
         speed.put_key(k.t, k.rate, k.ease);
         items.push(("A speed point here", Row::Speed, vec![Op::Cut(CutOp::SpeedCurve { cut: c.id, keys: speed.keys })]));
     }
-    let from_start = |t: f64| if t - c.start > KEY_GAP { vec![c.start, t] } else { vec![t] };
     if c.flat {
         // An ordinary clip is framed on the Frame lanes, not by views (a
         // view key there showed nowhere, the user, 2026-12-01).
         items.push(("A frame keyframe here", Row::Frame, frame_points(c, t)));
     } else {
-        let view_times = if c.keyframes.is_empty() { from_start(t) } else { vec![t] };
+        let view_times = if c.keyframes.is_empty() { from_start(c, t) } else { vec![t] };
         let views: Option<Vec<Op>> = view_times.into_iter().map(|t| view_at(p, i, t).map(|view| Op::Key(KeyOp::View { cut: c.id, t, view, tolerance: 1.0 / 60.0, aims: Vec::new() }))).collect();
         if let Some(views) = views {
             items.push(("A view keyframe here", Row::Cut, views));
         }
     }
     items.push(("A volume point here", Row::Cut, vec![Op::Sound(SoundOp::PointAt { sound: SoundRef::Cut(c.id), t })]));
-    let effect_times = if c.effects.is_empty() { from_start(t) } else { vec![t] };
+    let effect_times = if c.effects.is_empty() { from_start(c, t) } else { vec![t] };
     let effects = effect_times.into_iter().map(|t| Op::Key(KeyOp::Effects { on: Graded::Cut(c.id), t, grade: c.grade_at(t), tolerance: 1.0 / 60.0 })).collect();
     items.push(("An effect keyframe here", Row::Effects, effects));
     items
 }
 
-/// A point at `t` on each Frame lane of flat cut `c`, at the frame it has
-/// there: on a lane's clip covering `t`, or on one over the whole cut when
-/// the lane has none (a lane with clips elsewhere only is left as it is).
+/// Flat cut `c`'s frame keyed at `t` as it is there (`AutoOp::FrameKey`,
+/// Kdenlive's whole-frame key: a lane made over the free stretch where a
+/// lane has clips elsewhere only — audit 2026-12-01: a second copy here
+/// left such a lane out), and at its start first when it has no Frame
+/// lanes yet, so the key has one to move from.
 fn frame_points(c: &crate::project::Cut, t: f64) -> Vec<Op> {
-    let on = Graded::Cut(c.id);
-    let frame = crate::automation::framed(c.frame.unwrap_or_default(), &c.automation, t);
-    let mut ops = Vec::new();
-    for (param, name) in crate::frame::PARAMS.iter().zip(crate::frame::NAMES) {
-        let mine = |a: &&crate::automation::AutoClip| a.param == *param;
-        let covered = c.automation.iter().filter(mine).any(|a| a.covers(t));
-        if !covered && c.automation.iter().any(|a| mine(&a)) {
-            continue;
-        }
-        if !covered {
-            ops.push(Op::Auto(AutoOp::Add { on, param: (*param).into(), from: c.start, to: c.end }));
-        }
-        let v = frame.get(name).unwrap_or_default();
-        ops.push(Op::Auto(AutoOp::Point { on, param: (*param).into(), t, v, from: None, tolerance: 1.0 / 60.0 }));
-    }
-    ops
+    let laned = c.automation.iter().any(|a| crate::frame::PARAMS.contains(&a.param.as_str()));
+    let times = if laned { vec![t] } else { from_start(c, t) };
+    let frame = |t: f64| crate::automation::framed(c.frame.unwrap_or_default(), &c.automation, t);
+    times.into_iter().map(|t| Op::Auto(AutoOp::FrameKey { cut: c.id, t, frame: frame(t), tolerance: 1.0 / 60.0 })).collect()
+}
+
+/// `t`, and cut `c`'s start before it unless `t` is there.
+fn from_start(c: &crate::project::Cut, t: f64) -> Vec<f64> {
+    if t - c.start > KEY_GAP { vec![c.start, t] } else { vec![t] }
 }
 
 /// Nearer the cut's start than this, a key is the start's own.
@@ -146,5 +140,15 @@ mod tests {
         let zoom = c.automation.iter().find(|a| a.param == "frame.zoom").unwrap();
         assert!(zoom.points.iter().any(|q| (q.t - 4.0).abs() < 1e-9 && q.v == 150.0), "at the frame there");
         assert_eq!(crate::automation::framed(c.frame.unwrap(), &c.automation, 4.0).zoom, 150.0, "nothing moves till dragged");
+        // A lane with a clip elsewhere only still gets its point.
+        let mut e = Edit::default();
+        e.apply(&Op::Cut(CutOp::Add { input: "b.mp4".into(), start: 0.0, end: 10.0, place: Place::End, stabilize: None, lut: None })).unwrap();
+        e.cuts[0].flat = true;
+        let id = e.cuts[0].id;
+        e.apply(&Op::Auto(crate::model::ops::auto::AutoOp::Add { on: crate::model::ops::keys::Graded::Cut(id), param: "frame.zoom".into(), from: 6.0, to: 8.0 })).unwrap();
+        let (_, _, ops) = super::at(&e, 0, 2.0).into_iter().find(|(l, _, _)| l.starts_with("A frame")).unwrap();
+        e.batch(&ops).unwrap();
+        let zooms: Vec<_> = e.cuts[0].automation.iter().filter(|a| a.param == "frame.zoom").map(|a| (a.from, a.to)).collect();
+        assert_eq!(zooms, [(0.0, 6.0), (6.0, 8.0)], "a zoom lane over the free stretch");
     }
 }

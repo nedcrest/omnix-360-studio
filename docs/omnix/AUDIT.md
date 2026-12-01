@@ -1,5 +1,54 @@
 # Audits — the lists to work off
 
+## Found while writing the guide (2026-12-01)
+
+Three readers drafted the remaining how-to pages from the code and
+listed what didn't match or may be wrong. Fixed at once: the Play range
+hint (`9eba61b`), four hints (`3ff75f9`). The rest, by where it belongs:
+
+Bugs or likely ones — fix soon:
+- A second voice-over take at the same playhead is moved, without a
+  word, to the nearest free place on the lane (`append_part` → `place`):
+  it no longer lines up with its picture.
+- The mix check, switched on again after edits, shows its old results
+  with no sign they're stale; its marks on the ruler stay after it's
+  off and after edits. A long measurement shows no progress.
+- «Music only -11.4 dB under the voice»: a negative «under» reads as
+  over; the wording (and «lower it 26 dB more») needs a look.
+- No Vulkan adapter at all: no message in the window; the export's
+  fall-back to the CPU is said on stderr only.
+- A moved clip has no relink: its cuts are dropped and the edit marked
+  unsaved, so saving loses them.
+- A voice chosen in Dailix reaches an edit only when Omnix opens it.
+
+Done-means-done and wording — when the file is next touched:
+- Two **Auto** buttons in the Effects panel (all, and Levels only).
+- **To all cuts** copies the effect values only (not the LUT or Style,
+  but the LUT's Strength); **↺ All** leaves the LUT on.
+- `explanation.md` says a group moves as one: only by Alt+click, or
+  with its first clip on Video.
+- Mixed minus signs (ASCII «-12 dB», «-14 LUFS» beside «−18 dB»).
+- The speech list for ducking leaves out «Its own sound is speech» in
+  the Audio panel's hint, `omnix duck`'s message and its command page.
+- `omnix normalize` has `--even` off, the window's dialog on.
+- «Exported N clips» counts the WAVs among the clips.
+- `commands-dailix.md` shows optional positional arguments as required
+  (`dailix voice use`'s recipe).
+- `crash.log` sits in the system cache folder, not the one `omnix cache
+  move` chose; `cache clear` never removes it.
+
+Core API gaps or features — as ideas, the user's call:
+- Markers: only **M**, no button or menu; M does nothing, silently,
+  off the Video lane's clips.
+- No box selection; groups only by Ctrl+G (no button or menu).
+- No key for the mix check or for recording; no «take the lowering
+  off» but Ctrl+Z or Back to the original.
+- No 360 output (spherical metadata) from an Equirect view.
+- Handles only on the command line (`--handles`).
+- Neither program checks ffmpeg's version; `deep-filter` isn't in
+  `install.md` or the READMEs.
+- Dailix has no crash log; Omnix has no autosave.
+
 ## Small audit of 2026-12-01 (speed window undo, Here menu keys, ramp performance)
 
 Omnix `5a363a3..9ef0a4d` (11 commits); Dailix unchanged. Tests pass,

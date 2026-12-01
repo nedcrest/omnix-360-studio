@@ -139,15 +139,22 @@ impl App {
             Message::SpeedPoint(i, change) => self.on_speed_point(i, change),
             Message::CutHere(i, t, k) => {
                 self.sound_menu = None;
-                let Some((label, ops)) = crate::model::ops::here::at(&self.edit, i, t).into_iter().nth(k) else { return };
+                use crate::model::ops::here::Row;
+                let Some((_, row, ops)) = crate::model::ops::here::at(&self.edit, i, t).into_iter().nth(k) else { return };
                 // A key and the one at the cut's start it needs: one step.
                 self.edit.begin();
                 let done = ops.into_iter().all(|op| self.op(op).is_some());
                 if done { self.edit.commit() } else { self.edit.cancel() }
-                if done && label.starts_with("A speed") {
-                    // Shown where it can be dragged.
-                    self.folds.speed = false;
-                    self.reload_cut_sound();
+                // Shown where it can be dragged: its row opened.
+                match row {
+                    _ if !done => {}
+                    Row::Speed => {
+                        self.folds.speed = false;
+                        self.reload_cut_sound();
+                    }
+                    Row::Frame => self.folds.frame = false,
+                    Row::Effects => self.folds.effects = false,
+                    Row::Cut => {}
                 }
             }
             Message::CutSpeed(cut, rate) => {

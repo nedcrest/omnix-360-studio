@@ -466,7 +466,7 @@ impl App {
             first.push(item("Lift onto the overlay lane".into(), Message::LiftCut(i)));
         }
         push_group(items, rows, "", first, 0);
-        let here = crate::model::ops::here::at(&self.edit, i, t).into_iter().enumerate().map(|(k, (label, _))| item(label.into(), Message::CutHere(i, t, k))).collect();
+        let here = crate::model::ops::here::at(&self.edit, i, t).into_iter().enumerate().map(|(k, (label, _, _))| item(label.into(), Message::CutHere(i, t, k))).collect();
         push_group(items, rows, "Here", here, 0);
         let steps = row(speed_steps(c).into_iter().map(|(label, rate, on)| {
             let b = button(text(label).size(13)).padding([4, 0]).width(Length::Fill).style(if on { button::primary } else { button::text });

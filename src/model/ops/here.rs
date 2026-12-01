@@ -16,8 +16,23 @@ use super::{Op, SoundRef};
 use crate::project::Project;
 use crate::view::{Projection, View};
 
-/// Cut `i`'s items at its clip time `t`: a label and the ops each makes.
-pub fn at(p: &Project, i: usize, t: f64) -> Vec<(&'static str, Vec<Op>)> {
+/// Where an item's key shows on the timeline: the row it opens, so the
+/// key put is seen (the user, 2026-12-01: a frame key went on a folded
+/// row).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Row {
+    Speed,
+    Frame,
+    Effects,
+    /// On the cut itself (a view key's diamond, a volume point).
+    Cut,
+}
+
+/// One item of the menu: its label, the row its key shows on, its ops.
+pub type Item = (&'static str, Row, Vec<Op>);
+
+/// Cut `i`'s items at its clip time `t`.
+pub fn at(p: &Project, i: usize, t: f64) -> Vec<Item> {
     let Some(c) = p.cuts.get(i) else { return Vec::new() };
     let t = t.clamp(c.start, c.end);
     // Its curve as the speed lane edits it, a point that keeps it as it
@@ -27,24 +42,24 @@ pub fn at(p: &Project, i: usize, t: f64) -> Vec<(&'static str, Vec<Op>)> {
     let mut items = Vec::new();
     if let Some(k) = speed.key_kept(t) {
         speed.put_key(k.t, k.rate, k.ease);
-        items.push(("A speed point here", vec![Op::Cut(CutOp::SpeedCurve { cut: c.id, keys: speed.keys })]));
+        items.push(("A speed point here", Row::Speed, vec![Op::Cut(CutOp::SpeedCurve { cut: c.id, keys: speed.keys })]));
     }
     let from_start = |t: f64| if t - c.start > KEY_GAP { vec![c.start, t] } else { vec![t] };
     if c.flat {
         // An ordinary clip is framed on the Frame lanes, not by views (a
         // view key there showed nowhere, the user, 2026-12-01).
-        items.push(("A frame keyframe here", frame_points(c, t)));
+        items.push(("A frame keyframe here", Row::Frame, frame_points(c, t)));
     } else {
         let view_times = if c.keyframes.is_empty() { from_start(t) } else { vec![t] };
         let views: Option<Vec<Op>> = view_times.into_iter().map(|t| view_at(p, i, t).map(|view| Op::Key(KeyOp::View { cut: c.id, t, view, tolerance: 1.0 / 60.0, aims: Vec::new() }))).collect();
         if let Some(views) = views {
-            items.push(("A view keyframe here", views));
+            items.push(("A view keyframe here", Row::Cut, views));
         }
     }
-    items.push(("A volume point here", vec![Op::Sound(SoundOp::PointAt { sound: SoundRef::Cut(c.id), t })]));
+    items.push(("A volume point here", Row::Cut, vec![Op::Sound(SoundOp::PointAt { sound: SoundRef::Cut(c.id), t })]));
     let effect_times = if c.effects.is_empty() { from_start(t) } else { vec![t] };
     let effects = effect_times.into_iter().map(|t| Op::Key(KeyOp::Effects { on: Graded::Cut(c.id), t, grade: c.grade_at(t), tolerance: 1.0 / 60.0 })).collect();
-    items.push(("An effect keyframe here", effects));
+    items.push(("An effect keyframe here", Row::Effects, effects));
     items
 }
 
@@ -95,8 +110,8 @@ mod tests {
         let a = e.apply(&Op::Cut(CutOp::Add { input: "a.mp4".into(), start: 2.0, end: 10.0, place: Place::End, stabilize: None, lut: None })).unwrap().made.unwrap();
         let before = e.duration();
         let items = super::at(&e, 0, 5.0);
-        assert_eq!(items.iter().map(|(l, _)| *l).collect::<Vec<_>>(), ["A speed point here", "A view keyframe here", "A volume point here", "An effect keyframe here"]);
-        for (_, ops) in items {
+        assert_eq!(items.iter().map(|(l, row, _)| (*l, *row)).collect::<Vec<_>>(), [("A speed point here", super::Row::Speed), ("A view keyframe here", super::Row::Cut), ("A volume point here", super::Row::Cut), ("An effect keyframe here", super::Row::Effects)]);
+        for (_, _, ops) in items {
             for op in ops {
                 e.apply(&op).unwrap();
             }
@@ -111,9 +126,9 @@ mod tests {
         assert_eq!(keys, [(2.0, home), (5.0, home)], "the view there, and at the start");
         // With keys already: only the one asked for.
         let more = super::at(&e, 0, 7.0);
-        assert!(more.iter().filter(|(l, _)| l.starts_with("A view") || l.starts_with("An effect")).all(|(_, ops)| ops.len() == 1));
+        assert!(more.iter().filter(|(l, _, _)| l.starts_with("A view") || l.starts_with("An effect")).all(|(_, _, ops)| ops.len() == 1));
         // Past its end: at its end.
-        for (_, ops) in super::at(&e, 0, 99.0) {
+        for (_, _, ops) in super::at(&e, 0, 99.0) {
             assert!(ops.iter().all(|op| e.apply(op).is_ok()));
         }
         assert!(super::at(&e, 7, 5.0).is_empty(), "no such cut");
@@ -121,8 +136,8 @@ mod tests {
         e.cuts[0].flat = true;
         e.cuts[0].frame = Some(crate::frame::Frame { zoom: 150.0, ..Default::default() });
         let items = super::at(&e, 0, 4.0);
-        let (label, ops) = &items[1];
-        assert_eq!(*label, "A frame keyframe here");
+        let (label, row, ops) = &items[1];
+        assert_eq!((*label, *row), ("A frame keyframe here", super::Row::Frame));
         for op in ops {
             e.apply(op).unwrap();
         }

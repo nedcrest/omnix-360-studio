@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 — speed on the timeline, stingers, cutaways (2026-12-01)
 
 - **Stingers** (gap 25d): a short clip with its own sound over a join,
   the edit switching under its cut point; blended by screen, black

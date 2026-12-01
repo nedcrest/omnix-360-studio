@@ -1565,6 +1565,18 @@ was filmed (its name's date, else the file's), with a sidecar; the
 originals only read. The rest of ingest (cards, phones, analysis,
 proxies) stays gap 74.
 
+### 134. «An effect lane point here»: the right-click menu on the effects' lanes — small (user, 2026-12-01)
+
+Checking 31d, the user asked how effects animate. Two ways exist: an
+effect key (a snapshot of every effect at a moment, the squares on the
+Effects row, what «An effect keyframe here» puts) and automation lanes
+per value (◆ beside a slider in the Effects panel: a lane under the
+Effects row, curves as the Frame lanes). He wants the menu to reach the
+lanes too: «An effect lane point here» puts a point at the value it has
+there on each effect lane shown for the cut (as «A frame keyframe here»
+does on the Frame lanes, `ops::here::frame_points`), none when no lane
+is open. Later, maybe, effect values set automatically along a cut.
+
 ### 133. White noise as an old TV's static — small (user, 2026-11-27)
 
 The user checked White noise (25d): it works, but he expected an old

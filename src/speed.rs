@@ -318,7 +318,10 @@ impl Speed {
     /// A curve to edit over a cut whose clip span starts at `start`: its
     /// keys, or one at `start` holding 1× when it has none.
     pub fn for_editing(&self, start: f64) -> Speed {
-        let keys = if self.keys.is_empty() { vec![SpeedKey::held(start, 1.0)] } else { self.keys.clone() };
+        // Eased to the next, so a point put after it and dragged ramps
+        // from 1× (the user, 2026-12-01: held, it jumped there like a
+        // step); alone, it plays the same.
+        let keys = if self.keys.is_empty() { vec![SpeedKey { t: start, rate: 1.0, ease: Ease::Smooth }] } else { self.keys.clone() };
         Speed { keys, tape: self.tape }
     }
 
@@ -438,6 +441,17 @@ pub fn changed(mut speed: Speed, change: SpeedPoint) -> Vec<SpeedKey> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_point_put_on_a_new_curve_and_dragged_ramps_to_it() {
+        let mut s = Speed::default().for_editing(2.0);
+        let k = s.key_kept(5.0).unwrap();
+        let i = s.put_key(k.t, k.rate, k.ease);
+        s.move_key(i, 5.0, 2.0);
+        let mid = s.rate_at(3.5);
+        assert!(mid > 1.05 && mid < 1.95, "a ramp, not a step: {mid}");
+        assert!((s.rate_at(2.0) - 1.0).abs() < 1e-9 && (s.rate_at(5.0) - 2.0).abs() < 1e-9);
+    }
 
     #[test]
     fn a_key_put_where_it_keeps_the_curve_changes_nothing() {
@@ -590,7 +604,7 @@ mod tests {
     #[test]
     fn the_speed_window_edits_a_curve_within_its_rules() {
         let mut s = Speed::default().for_editing(10.0);
-        assert_eq!(s.keys, [SpeedKey::held(10.0, 1.0)]);
+        assert_eq!(s.keys, [SpeedKey { t: 10.0, rate: 1.0, ease: Ease::Smooth }], "eased to a point put after it");
         assert_eq!(s.put_key(12.0, 9.0, Ease::Smooth), 1);
         assert_eq!(s.keys[1].rate, RANGE.1, "kept in range");
         assert_eq!(s.put_key(11.0, 0.5, Ease::Hold), 1, "in order");

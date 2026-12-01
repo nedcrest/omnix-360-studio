@@ -13,7 +13,12 @@
 # How-to guides
 
 - [Change a clip's speed](speed.md)
+- [Music, sound effects and voice](sound-lanes.md)
 - [Shape a clip's volume](volume.md)
+- [Lower the music under speech, even out levels](duck-normalise.md)
+- [Let a clip's sound start early or run on](jl-cuts.md)
+- [Record a voice-over](voice-over.md)
+- [Check the mix](mix-check.md)
 - [Move the frame over an ordinary clip](frame.md)
 - [Change a clip's look as it plays](look.md)
 - [Colour a clip](colour.md)

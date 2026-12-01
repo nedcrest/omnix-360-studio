@@ -8,6 +8,7 @@
 //! cut, shown nowhere and animating nothing (the user, 2026-12-01: «only
 //! the volume and speed points work»). An item's ops are one undo step.
 
+use super::auto::AutoOp;
 use super::cuts::CutOp;
 use super::keys::{Graded, KeyOp};
 use super::sound::SoundOp;
@@ -29,16 +30,44 @@ pub fn at(p: &Project, i: usize, t: f64) -> Vec<(&'static str, Vec<Op>)> {
         items.push(("A speed point here", vec![Op::Cut(CutOp::SpeedCurve { cut: c.id, keys: speed.keys })]));
     }
     let from_start = |t: f64| if t - c.start > KEY_GAP { vec![c.start, t] } else { vec![t] };
-    let view_times = if c.keyframes.is_empty() { from_start(t) } else { vec![t] };
-    let views: Option<Vec<Op>> = view_times.into_iter().map(|t| view_at(p, i, t).map(|view| Op::Key(KeyOp::View { cut: c.id, t, view, tolerance: 1.0 / 60.0, aims: Vec::new() }))).collect();
-    if let Some(views) = views {
-        items.push(("A view keyframe here", views));
+    if c.flat {
+        // An ordinary clip is framed on the Frame lanes, not by views (a
+        // view key there showed nowhere, the user, 2026-12-01).
+        items.push(("A frame keyframe here", frame_points(c, t)));
+    } else {
+        let view_times = if c.keyframes.is_empty() { from_start(t) } else { vec![t] };
+        let views: Option<Vec<Op>> = view_times.into_iter().map(|t| view_at(p, i, t).map(|view| Op::Key(KeyOp::View { cut: c.id, t, view, tolerance: 1.0 / 60.0, aims: Vec::new() }))).collect();
+        if let Some(views) = views {
+            items.push(("A view keyframe here", views));
+        }
     }
     items.push(("A volume point here", vec![Op::Sound(SoundOp::PointAt { sound: SoundRef::Cut(c.id), t })]));
     let effect_times = if c.effects.is_empty() { from_start(t) } else { vec![t] };
     let effects = effect_times.into_iter().map(|t| Op::Key(KeyOp::Effects { on: Graded::Cut(c.id), t, grade: c.grade_at(t), tolerance: 1.0 / 60.0 })).collect();
     items.push(("An effect keyframe here", effects));
     items
+}
+
+/// A point at `t` on each Frame lane of flat cut `c`, at the frame it has
+/// there: on a lane's clip covering `t`, or on one over the whole cut when
+/// the lane has none (a lane with clips elsewhere only is left as it is).
+fn frame_points(c: &crate::project::Cut, t: f64) -> Vec<Op> {
+    let on = Graded::Cut(c.id);
+    let frame = crate::automation::framed(c.frame.unwrap_or_default(), &c.automation, t);
+    let mut ops = Vec::new();
+    for (param, name) in crate::frame::PARAMS.iter().zip(crate::frame::NAMES) {
+        let mine = |a: &&crate::automation::AutoClip| a.param == *param;
+        let covered = c.automation.iter().filter(mine).any(|a| a.covers(t));
+        if !covered && c.automation.iter().any(|a| mine(&a)) {
+            continue;
+        }
+        if !covered {
+            ops.push(Op::Auto(AutoOp::Add { on, param: (*param).into(), from: c.start, to: c.end }));
+        }
+        let v = frame.get(name).unwrap_or_default();
+        ops.push(Op::Auto(AutoOp::Point { on, param: (*param).into(), t, v, from: None, tolerance: 1.0 / 60.0 }));
+    }
+    ops
 }
 
 /// Nearer the cut's start than this, a key is the start's own.
@@ -88,5 +117,19 @@ mod tests {
             assert!(ops.iter().all(|op| e.apply(op).is_ok()));
         }
         assert!(super::at(&e, 7, 5.0).is_empty(), "no such cut");
+        // An ordinary clip: a point on each Frame lane, at the frame there.
+        e.cuts[0].flat = true;
+        e.cuts[0].frame = Some(crate::frame::Frame { zoom: 150.0, ..Default::default() });
+        let items = super::at(&e, 0, 4.0);
+        let (label, ops) = &items[1];
+        assert_eq!(*label, "A frame keyframe here");
+        for op in ops {
+            e.apply(op).unwrap();
+        }
+        let c = &e.cuts[0];
+        assert_eq!(c.automation.len(), 4, "a clip on each lane");
+        let zoom = c.automation.iter().find(|a| a.param == "frame.zoom").unwrap();
+        assert!(zoom.points.iter().any(|q| (q.t - 4.0).abs() < 1e-9 && q.v == 150.0), "at the frame there");
+        assert_eq!(crate::automation::framed(c.frame.unwrap(), &c.automation, 4.0).zoom, 150.0, "nothing moves till dragged");
     }
 }
